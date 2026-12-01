@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Norvane — Transport &amp; Logistics</title>
+<meta name="description" content="Scroll through the Norvane logistics world: depot, warehouse, mountain pass, port, rail terminal and headquarters — a fictional freight forwarder rendered live in your browser.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23e30613'/%3E%3Cpath d='M9 23 12.5 9h3.4l3 8.6L21 9h3L20.500 23h-3.400l-3-8.600L12 23z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body class="is-loading">
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2.5 6.5h11v10h-11zM13.500 10h4.200l3.300 3.400v3.100h-7.500z"/><circle cx="7" cy="17.500" r="1.900"/><circle cx="17" cy="17.500" r="1.900"/></symbol>
+  <symbol id="i-boxes" viewBox="0 0 24 24"><path d="M3 20.500V9.500L12 4l9 5.500v11"/><path d="M7.500 20.500v-4.500h4.500v4.500M12 20.500v-4.500h4.500v4.500M9.750 16v-4.500h4.500V16"/><path d="M2 20.500h20"/></symbol>
+  <symbol id="i-plane" viewBox="0 0 24 24"><path d="M10.500 3.500c0-1 3-1 3 0V9l7.500 4.500v2L13.500 13.500V18l2 1.500V21L12 20l-3.500 1v-1.500l2-1.500v-4.500L3 15.500v-2L10.500 9z"/></symbol>
+  <symbol id="i-train" viewBox="0 0 24 24"><rect x="5.500" y="3.500" width="13" height="13.500" rx="2.500"/><path d="M5.500 11h13M9 20.500l1.500-3.500M15 20.500 13.500 17M7.500 20.500h9"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/><path d="M9 7h6"/></symbol>
+  <symbol id="i-building" viewBox="0 0 24 24"><path d="M4.500 20.500v-16h9v16M13.500 9.500h6v11M2.500 20.500h19"/><path d="M7.500 8h3M7.500 11.500h3M7.500 15h3M16 13h1M16 16.500h1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5.500 5.500"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9.500 6 5.500 6-5.500"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13.500 6l6 6-6 6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.500h16v11H11l-4.500 3.500v-3.500H4z"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.500 3.500h3l1.500 4.500-2 1.500c1 2.500 3 4.500 5.500 5.500l1.500-2 4.500 1.500v3c0 1.500-1.500 3-3 3C10 20.500 3.500 14 3.500 6.500c0-1.500 1.500-3 3-3z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7.500h16M4 12h16M4 16.500h16"/></symbol>
+</svg>
+
+<header class="hdr">
+  <a class="logo" href="#" data-inert aria-label="Norvane home"><span>Norvane</span></a>
+  <nav class="hdr__nav" aria-label="Primary">
+    <a class="hub" href="../index.html">← All sites</a>
+    <a href="#" data-inert>Services</a>
+    <a href="#" data-inert>Customer Area</a>
+    <a href="#" data-inert>Company</a>
+    <a href="#" data-inert>Contact</a>
+    <a href="#" data-inert>Careers</a>
+  </nav>
+  <div class="hdr__right">
+    <a class="hub hub--compact" href="../index.html">← All sites</a>
+    <button class="hdr__icon" type="button" data-inert aria-label="Search"><svg class="ic"><use href="#i-search"/></svg></button>
+    <button class="hdr__lang" type="button" data-inert aria-label="Language: English">EN <svg class="ic"><use href="#i-chevron"/></svg></button>
+    <a class="hdr__track" href="#" data-inert>Shipment tracking <svg class="ic"><use href="#i-arrow"/></svg></a>
+    <a class="hdr__cta" href="#" data-inert><span>Freight inquiry</span> <svg class="ic"><use href="#i-arrow"/></svg></a>
+    <button class="hdr__menu" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><svg class="ic"><use href="#i-menu"/></svg></button>
+  </div>
+  <nav class="menu" id="menu" aria-label="Menu" hidden>
+    <a href="#" data-inert>Services</a>
+    <a href="#" data-inert>Customer Area</a>
+    <a href="#" data-inert>Company</a>
+    <a href="#" data-inert>Contact</a>
+    <a href="#" data-inert>Careers</a>
+    <a href="#" data-inert>Shipment tracking →</a>
+  </nav>
+</header>
+
+<main>
+  <section class="track" id="track" aria-label="The Norvane world">
+    <div class="stage" id="stage">
+      <canvas id="world" aria-label="Interactive 3D model of the Norvane logistics network"></canvas>
+      <div class="fogveil" id="fogveil" aria-hidden="true"></div>
+      <div class="hotspots" id="hotspots"></div>
+
+      <article class="card" id="card" aria-live="polite">
+        <h1 id="cardTitle">Norvane – your forwarding partner for transport &amp; logistics</h1>
+        <p id="cardText">By road, air, sea or rail: we move your freight across Europe and beyond – with digital tools that keep you in the picture and people who pick up the phone.</p>
+        <div class="card__cta">
+          <a class="pill" href="#showcase" data-goto="truck">Services overview</a>
+          <a class="pill" href="#" data-inert>Freight request</a>
+        </div>
+      </article>
+
+      <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+      <nav class="tabs" id="tabs" aria-label="Scenes"></nav>
+
+      <div class="dock">
+        <div class="fab">
+          <button type="button" data-inert aria-label="Chat with us"><svg class="ic"><use href="#i-chat"/></svg></button>
+          <button type="button" data-inert aria-label="Call us"><svg class="ic"><use href="#i-phone"/></svg></button>
+        </div>
+        <a class="all" href="#showcase" data-goto="truck"><span class="all__label">All Services</span><span class="all__arrow"><svg class="ic"><use href="#i-arrow"/></svg></span></a>
+      </div>
+
+      <div class="nogl" id="nogl" hidden>
+        <strong>The 3D world needs WebGL.</strong>
+        <span>Your browser or device could not start it. The rest of the page still works – or try again in a current browser.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="showcase" id="showcase" aria-labelledby="showcaseTitle">
+    <div class="showcase__copy">
+      <p class="eyebrow">Road freight</p>
+      <h2 id="showcaseTitle">Every load, door to door.</h2>
+      <p>Full loads, part loads and groupage on scheduled lines across 31 countries. One booking, one invoice and a live position from pick-up to proof of delivery.</p>
+      <dl class="figures">
+        <div><dt>1,200</dt><dd>trucks</dd></div>
+        <div><dt>46</dt><dd>terminals</dd></div>
+        <div><dt>31</dt><dd>countries</dd></div>
+      </dl>
+      <a class="pill pill--lg" href="#" data-inert>Request a quote <svg class="ic"><use href="#i-arrow"/></svg></a>
+    </div>
+    <div class="showcase__view"><canvas id="truck" aria-label="3D model of a Norvane semi-truck"></canvas></div>
+  </section>
+</main>
+
+<footer class="ftr">
+  <div class="ftr__brand">
+    <a class="logo" href="#" data-inert aria-label="Norvane"><span>Norvane</span></a>
+    <p>Transport &amp; logistics by road, air, sea and rail.</p>
+  </div>
+  <nav class="ftr__cols" aria-label="Footer">
+    <div><h3>Services</h3><a href="#" data-inert>Road freight</a><a href="#" data-inert>Warehousing</a><a href="#" data-inert>Air &amp; sea</a><a href="#" data-inert>Rail</a></div>
+    <div><h3>Company</h3><a href="#" data-inert>About us</a><a href="#" data-inert>Locations</a><a href="#" data-inert>Careers</a><a href="#" data-inert>Press</a></div>
+    <div><h3>Customers</h3><a href="#" data-inert>Shipment tracking</a><a href="#" data-inert>Customer area</a><a href="#" data-inert>Contact</a><a class="hub" href="../index.html">← All sites</a></div>
+  </nav>
+  <p class="ftr__note">Concept demo — Norvane is fictional. Everything on this page is rendered live in your browser.</p>
+</footer>
+
+<div class="veil" id="veil" role="status" aria-live="polite">
+  <span class="logo logo--lg"><span>Norvane</span></span>
+  <span class="veil__bar"><i></i></span>
+  <span class="veil__text">Loading the network…</span>
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
