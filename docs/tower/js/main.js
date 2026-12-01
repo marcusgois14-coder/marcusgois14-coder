@@ -127,7 +127,9 @@ stage.addEventListener(
 let relayoutQueued = false;
 function relayout() {
   relayoutQueued = false;
+  const { w, h } = vp;
   vp.measure();
+  if (vp.w !== w || vp.h !== h) states.rush();
   tower.layout();
   plan.layout();
   rooms.layout();

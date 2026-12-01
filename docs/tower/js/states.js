@@ -76,7 +76,8 @@ export function createStates({ vp, tower, picker, plan, rooms, ui, flights, twee
       } else if (reduced() || (floorChanged && from !== 'tower')) {
         await crossFade(name, fresh);
       } else {
-        setUI('none');
+        // between rooms the bar stays, so the tab just tapped does not vanish
+        if (from !== 'interior' || name !== 'interior') setUI('none');
         picker.setEnabled(false);
         plan.closeHots();
         if (from === 'tower') {
