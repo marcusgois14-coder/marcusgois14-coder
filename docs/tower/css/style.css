@@ -256,10 +256,12 @@ body:not([data-state="tower"]) .water__sheen {
   letter-spacing: 0.24em;
   text-transform: uppercase;
   color: var(--pearl);
-  transition: max-width 0.35s ease, margin 0.35s ease;
+  opacity: 0;
+  transition: opacity 0.3s ease;
 }
 .hot:focus-visible,
 .hot.is-open {
+  z-index: 1; /* an open label stays above the other dots */
   background: var(--card);
 }
 .hot:focus-visible .hot__dot,
@@ -271,6 +273,7 @@ body:not([data-state="tower"]) .water__sheen {
 .hot.is-open .hot__label {
   max-width: 220px;
   margin-left: 11px;
+  opacity: 1;
 }
 .hot.is-left {
   flex-direction: row-reverse;
@@ -289,6 +292,7 @@ body:not([data-state="tower"]) .water__sheen {
     margin-left: 0;
   }
   .hot:hover {
+    z-index: 1;
     background: var(--card);
   }
   .hot:hover .hot__dot {
@@ -298,6 +302,7 @@ body:not([data-state="tower"]) .water__sheen {
   .hot:hover .hot__label {
     max-width: 220px;
     margin-left: 11px;
+    opacity: 1;
   }
 }
 body:not([data-ui="floorplan"]) .hotspots {
@@ -478,6 +483,8 @@ body[data-ui="interior"] .top::before {
   bottom: calc(var(--pad) * 0.72 + var(--sb));
   transition: opacity 0.5s ease;
   pointer-events: none;
+  /* stays legible over the lit reflections on the water */
+  text-shadow: 0 0 2px rgba(2, 8, 30, 0.7), 0 1px 8px rgba(2, 8, 30, 0.9);
 }
 .hint {
   left: calc(var(--pad) + var(--sl));
@@ -495,12 +502,21 @@ body[data-ui="interior"] .top::before {
   height: 7px;
   border-radius: 50%;
   background: var(--azure);
+  position: relative;
+}
+.hint__dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 50%;
+  background: rgba(96, 178, 255, 0.75);
   animation: pulse 2.4s ease-out infinite;
 }
 @keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(96, 178, 255, 0.75); }
-  70% { box-shadow: 0 0 0 9px rgba(96, 178, 255, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(96, 178, 255, 0); }
+  0% { transform: scale(1); opacity: 1; }
+  70%,
+  100% { transform: scale(3.6); opacity: 0; }
 }
 .legal {
   right: calc(var(--pad) + var(--sr));
@@ -1082,6 +1098,7 @@ body:not(.is-loading) #veil {
     font-size: 30px;
   }
   .panel__price {
+    grid-area: 2 / 2; /* beside the title */
     margin-bottom: 10px;
     flex-direction: column;
     align-items: flex-end;
@@ -1219,7 +1236,7 @@ body:not(.is-loading) #veil {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hint__dot,
+  .hint__dot::after,
   .veil__line span,
   .hot__dot::after,
   .water__sheen {
