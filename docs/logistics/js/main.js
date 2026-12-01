@@ -38,7 +38,12 @@ async function boot() {
   const ui = createUI({ scroll, stops: rail.stops, camera, groundY: world.groundY });
   const showcase = createShowcase({ canvas: $('#truck'), kit });
 
-  const fit = () => { stage.resize(stageEl.clientWidth, stageEl.clientHeight); ui.resize(); scroll.measure(); };
+  let raf = 0, last = performance.now(), time = 0, worldCalls = 0, worldTris = 0, worldOn = false, truckOn = false;
+  // Resizing clears the canvas, so redraw at once: a collapsing URL bar or a rotation never shows a blank frame.
+  const fit = () => {
+    stage.resize(stageEl.clientWidth, stageEl.clientHeight); ui.resize(); scroll.measure();
+    if (worldOn) renderer.render(scene, camera);
+  };
   new ResizeObserver(fit).observe(stageEl);
   window.addEventListener('orientationchange', fit);
   fit();
@@ -48,7 +53,6 @@ async function boot() {
   let mx = 0, my = 0, px = 0, py = 0;
   if (fine) window.addEventListener('pointermove', (e) => { mx = (e.clientX / window.innerWidth) * 2 - 1; my = (e.clientY / window.innerHeight) * 2 - 1; }, { passive: true });
 
-  let raf = 0, last = performance.now(), time = 0, worldCalls = 0, worldTris = 0, worldOn = false, truckOn = false;
   function frame(now) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));

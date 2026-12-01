@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 
 const TAP_SLOP = 9;       // px a pointer may travel and still count as a tap
+const FINGER = [[14, 0], [-14, 0], [0, 14], [0, -14], [10, 10], [-10, 10], [10, -10], [-10, -10]];   // px around a touch
 
 export class Interaction {
   constructor({ canvas, camera, walk, tapes, inspect, hud, app }) {
@@ -38,6 +39,13 @@ export class Interaction {
   }
 
   pickAt(x, y) { return this.tapes.pick(this.setRay(x, y), this.walk.s); }
+
+  // Fingers are blunt: a tap that lands just beside a tape still takes it.
+  pickNear(x, y) {
+    let hit = this.pickAt(x, y);
+    for (let i = 0; i < FINGER.length && hit < 0; i++) hit = this.pickAt(x + FINGER[i][0], y + FINGER[i][1]);
+    return hit;
+  }
 
   onDown(e) {
     if (this.down) return;
@@ -87,7 +95,7 @@ export class Interaction {
       if (!this.ray.intersectObject(this.inspect.mesh, false).length) this.app.go('aisle');
       return;
     }
-    const hit = this.pickAt(e.clientX, e.clientY);
+    const hit = e.pointerType === 'mouse' ? this.pickAt(e.clientX, e.clientY) : this.pickNear(e.clientX, e.clientY);
     if (hit < 0) { this.tapes.setHover(-1); return; }
     if (e.pointerType === 'mouse' || hit === this.tapes.hover) this.app.inspectSlot(hit);
     else { this.tapes.setHover(hit); this.hud.hideHint(); }

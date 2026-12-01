@@ -7,14 +7,23 @@ const SMOOTH = 5.5;
 export function createScroll({ track, stage, showcase, veil, stops, states }) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const last = stops[stops.length - 1].u;
-  let top = 0, seg = 1, target = 0, u = 0, tween = null, pending = null;
+  let top = 0, seg = 1, target = 0, u = 0, tween = null, pending = null, trackH = 0, within = true;
 
   function measure() {
+    const keep = target, h = track.offsetHeight;
     top = track.getBoundingClientRect().top + window.scrollY;
-    seg = Math.max(1, (track.offsetHeight - stage.offsetHeight) / last);
+    seg = Math.max(1, (h - stage.offsetHeight) / last);
+    // rotation / window resize changes the track length: stay at the same place on the rail.
+    // (A phone's collapsing URL bar only resizes the stage, never the track, so it is left alone.)
+    if (trackH && Math.abs(h - trackH) > 2 && within) window.scrollTo({ top: top + keep * seg, left: 0, behavior: 'instant' });
+    trackH = h;
     read();
   }
-  function read() { target = clamp((window.scrollY - top) / seg, 0, last); }
+  function read() {
+    const y = window.scrollY - top;
+    target = clamp(y / seg, 0, last);
+    within = y <= last * seg + 1;
+  }
   const yOf = (name) => (name === 'truck' ? showcase.getBoundingClientRect().top + window.scrollY : top + stops.find((s) => s.name === name).u * seg);
   const jump = (y) => { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); read(); u = target; };
 

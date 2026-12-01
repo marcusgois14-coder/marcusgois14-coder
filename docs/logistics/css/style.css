@@ -57,7 +57,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .hdr__nav { display: flex; align-items: center; gap: 28px; white-space: nowrap; }
 .hdr__nav a, .hdr__track, .hdr__lang, .hdr__icon { transition: color 0.2s; }
 .hdr__nav a:hover, .hdr__track:hover, .hdr__lang:hover, .hdr__icon:hover { color: var(--red); }
-.hub { color: #a9aeb5; }
+.hub { position: relative; color: var(--mute); }
+.hub::after { content: ''; position: absolute; inset: -15px -8px; }                /* finger-sized hit box */
 .hub--compact { display: none; }
 .hdr__right { margin-left: auto; display: flex; align-items: center; gap: 22px; white-space: nowrap; }
 .hdr__icon { display: grid; place-items: center; width: 28px; height: 28px; font-size: 14px; }
@@ -116,8 +117,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   animation: pulse 2.6s ease-out infinite; pointer-events: none;
 }
 @keyframes pulse { 0% { transform: scale(1); opacity: 0.9; } 70%, 100% { transform: scale(2.1); opacity: 0; } }
-.hs:hover .hs__dot, .hs.is-open .hs__dot, .hs:focus-visible .hs__dot { transform: scale(1.12); }
-.hs.is-open .hs__dot::before, .hs.is-open .hs__dot::after, .hs:hover .hs__dot::before, .hs:hover .hs__dot::after { background: var(--red); transform: translate(-50%, -50%) rotate(45deg); }
+.hs.is-open .hs__dot, .hs:focus-visible .hs__dot { transform: scale(1.12); }
+.hs.is-open .hs__dot::before, .hs.is-open .hs__dot::after { background: var(--red); transform: translate(-50%, -50%) rotate(45deg); }
 .hs__pop {
   position: absolute; left: 34px; bottom: 6px; width: 190px; padding: 11px 13px 12px;
   background: #fff; border-radius: 6px; box-shadow: 0 14px 40px rgba(40, 50, 70, 0.16);
@@ -128,8 +129,15 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .hs__pop strong { display: block; margin-bottom: 2px; font-size: 12.5px; font-weight: 500; color: var(--ink); }
 .hs--left .hs__pop { left: auto; right: 34px; }
 .hs--below .hs__pop { bottom: auto; top: 6px; }
-.hs:hover .hs__pop, .hs.is-open .hs__pop, .hs:focus-visible .hs__pop { opacity: 1; visibility: visible; transform: none; }
-.hs:hover, .hs.is-open { z-index: 2; }
+.hs.is-open .hs__pop, .hs:focus-visible .hs__pop { opacity: 1; visibility: visible; transform: none; }
+.hs.is-open { z-index: 2; }
+/* hover opens a hotspot only where hovering exists: on touch screens :hover sticks after a tap and would keep a closed popover showing */
+@media (hover: hover) {
+  .hs:hover .hs__dot { transform: scale(1.12); }
+  .hs:hover .hs__dot::before, .hs:hover .hs__dot::after { background: var(--red); transform: translate(-50%, -50%) rotate(45deg); }
+  .hs:hover .hs__pop { opacity: 1; visibility: visible; transform: none; }
+  .hs:hover { z-index: 2; }
+}
 
 /* ---------- info card ---------- */
 .card {
@@ -152,6 +160,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   background: var(--red); color: #fff; font-size: 10px; font-weight: 400; letter-spacing: 0.01em; white-space: nowrap;
   transition: background 0.2s, transform 0.2s;
 }
+.pill, .tab { position: relative; }
+.pill::before, .tab::before { content: ''; position: absolute; inset: -8px -2px; }  /* finger-sized hit box */
 .pill:hover { background: var(--red-deep); }
 .pill--lg { height: 40px; padding: 0 22px; font-size: 13px; }
 
