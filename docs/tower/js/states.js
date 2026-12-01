@@ -12,6 +12,8 @@ export function createStates({ vp, tower, picker, plan, rooms, ui, flights, twee
   let floor = DEFAULT_FLOOR;
   let room = ROOMS[0].id;
   let busy = false;
+  let rushed = false;
+  let instants = 0; // queued instant requests, which keep tweens fast-forwarding
   let chain = Promise.resolve();
 
   const setUI = (name) => {

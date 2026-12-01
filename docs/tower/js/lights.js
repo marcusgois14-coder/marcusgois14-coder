@@ -54,10 +54,10 @@ export function createLights() {
         const glass =
           inStorey *
           smoothstep(4, 26, b - (r + g) / 2) *
-          (1 - smoothstep(125, 165, lum)) *
+          (1 - smoothstep(95, 130, lum)) * // pale slab edges are not glass
           smoothstep(F.glass[0], F.glass[0] + 32, fx) *
           (1 - smoothstep(F.glass[1] - 27, F.glass[1], fx));
-        const L = (0.26 + Math.max(0, (lum - 22) / 70)) * ceiling;
+        const L = Math.min(0.95, (0.26 + Math.max(0, (lum - 22) / 70)) * ceiling); // never blown out
         const m = glass * 0.96;
         o[i] = Math.min(255, r + (255 * L - r) * m);
         o[i + 1] = Math.min(255, g + (192 * L - g) * m);
