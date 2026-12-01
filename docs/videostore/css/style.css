@@ -78,7 +78,8 @@ body {
 .tri { width: .5em; height: .5em; fill: currentColor; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .5)); flex: none; }
 .osd-play .tri { width: .56em; height: .56em; }
 
-.crumb { font-size: .68em; color: #d6d6cf; gap: .55em; }
+.crumb { font-size: .68em; color: #a9a9a2; gap: .55em; }
+.crumb .facing { color: #fff; }
 .crumb #crumbRight { margin-left: .5em; }
 .crumb-btn {
   font: inherit; color: inherit; background: none; border: 0; margin: -.6em -.35em; padding: .6em .35em;
@@ -104,6 +105,8 @@ body {
 .tape-label[hidden] { display: none; }
 .tape-label b { font-weight: 400; font-size: .92em; color: #fff; -webkit-text-stroke: .5px #fff; }
 .tape-label i { font-style: normal; font-size: .56em; color: var(--osd-dim); letter-spacing: .08em; }
+.tape-label em { display: none; font-style: normal; font-size: .5em; letter-spacing: .1em; margin-top: .35em; padding: .15em .5em; color: #111; background: var(--osd); text-shadow: none; }
+@media (pointer: coarse) { .tape-label em { display: block; } }
 
 .hub {
   position: absolute; left: calc(var(--pad) * 1.5 + var(--sal)); bottom: calc(var(--pad) + var(--sab));
@@ -174,11 +177,15 @@ body {
   .osd-hint { font-size: .6em; bottom: calc(var(--pad) * 3.4 + var(--sab)); }
   .panel {
     left: calc(var(--pad) * 1.4 + var(--sal)); right: calc(var(--pad) * 1.4 + var(--sar)); width: auto;
-    top: auto; bottom: calc(var(--pad) * 3 + var(--sab)); transform: none;
+    top: auto; bottom: calc(var(--pad) * 1.6 + var(--sab)); transform: none;
   }
-  .panel-title { font-size: 1.08em; }
-  .panel-rows, .panel-tag, .panel-back { font-size: .62em; }
-  .panel-code, .panel-rented { font-size: .56em; }
+  .panel-title { font-size: 1.16em; margin: .4em 0 .45em; }
+  .panel-rows, .panel-tag { font-size: .7em; }
+  .panel-rows { gap: .34em 0; }
+  .panel-rule { margin: .55em 0 .5em; }
+  .panel-tag { margin-top: .8em; }
+  .panel-code, .panel-rented { font-size: .6em; }
+  .panel-back { font-size: .72em; margin-top: .9em; padding: .7em 1.1em; min-height: 44px; }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {

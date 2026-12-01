@@ -1,5 +1,5 @@
 // Boot: renderer, atlas, world, rail, scroll, HUD, render loop and the window.__site test hook.
-import { RAIL, STATES } from './config.js';
+import { STATES } from './config.js';
 import { createStage } from './stage.js';
 import { createAtlas } from './atlas.js';
 import { createKit } from './kit.js';
@@ -60,7 +60,7 @@ async function boot() {
     site.state = scroll.stateName();
     if (worldOn) {
       px = damp(px, mx * -2.2, 3, dt); py = damp(py, my * 1.1, 3, dt);
-      stage.applyView(rail.sample(u), px, py);
+      stage.applyView(rail.sample(u, stage.portrait()), px, py);
       world.update(time, u);
       renderer.render(scene, camera);
       worldCalls = renderer.info.render.calls; worldTris = renderer.info.render.triangles;
@@ -79,7 +79,7 @@ async function boot() {
     calls: (worldOn ? worldCalls : 0) + (truckOn ? showcase.info.calls : 0),
     triangles: (worldOn ? worldTris : 0) + (truckOn ? showcase.info.triangles : 0),
   });
-  site.rail = RAIL;
+  site.seek = (u) => scroll.seek(u); // test aid: jump to any rail position (0..5)
   renderer.compile(scene, camera);
   raf = requestAnimationFrame(frame);
 }

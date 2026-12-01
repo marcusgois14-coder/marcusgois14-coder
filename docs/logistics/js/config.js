@@ -30,19 +30,25 @@ export const PALETTE = {
   person: '#555a61',
 };
 
+// paint jobs for parked cars (instance tints)
+export const CAR_PAINTS = ['#ffffff', '#dfe3e8', '#c3c9d1', '#ffffff', '#aab1bb', '#e30613', '#eceef1', '#8f96a0'];
+
 // World anchors (metres, Y up). The depot hall spans x[-66,0] z[-30,0]; its docks face +Z.
+// Everything north of COAST_Z (smaller z) is sea, apart from the port's pier and promontories.
+export const COAST_Z = -812;
 export const SITES = {
   depot: { x: 0, z: 0 },
   mountain: { x: 135, z: -370 },
   port: { x: 40, z: -830 },
-  rail: { x: -330, z: -800 },
-  hq: { x: -470, z: -400 },
+  rail: { x: -680, z: -650 },
+  hq: { x: -450, z: -400 },
 };
 
 /**
  * Camera rail. `u` runs 0..5 (one unit per stop); keys with `stop` are the named states and have zero
  * velocity. az = bearing of the camera around the target (deg, 0 = +X, 90 = +Z), el = elevation,
- * dist = distance, shadow = half-size of the sun's shadow box, fog = [near, far].
+ * dist = distance, shadow = half-size of the sun's shadow box, fog = [near, far]. `tall` overrides any
+ * of target / az / el / dist on portrait screens (phones), where the frame is narrow and deep.
  */
 export const RAIL = [
   { u: 0, stop: 'road', target: [-11, 2, 12.5], az: 45, el: 25, dist: 96, shadow: 75, fog: [150, 620] },
@@ -51,11 +57,11 @@ export const RAIL = [
   { u: 1.55, target: [60, 6, -150], az: -72, el: 42, dist: 330, shadow: 190, fog: [380, 1150] },
   { u: 2, stop: 'mountain', target: [135, 16, -370], az: -90, el: 52, dist: 640, shadow: 290, fog: [640, 1700] },
   { u: 2.55, target: [110, 8, -640], az: -70, el: 44, dist: 520, shadow: 260, fog: [520, 1500] },
-  { u: 3, stop: 'port', target: [40, 0, -830], az: -55, el: 36, dist: 400, shadow: 220, fog: [420, 1300] },
-  { u: 3.5, target: [-150, 0, -860], az: -100, el: 40, dist: 330, shadow: 190, fog: [230, 620] },
-  { u: 4, stop: 'rail', target: [-330, 0, -800], az: -135, el: 30, dist: 210, shadow: 130, fog: [260, 900] },
-  { u: 4.5, target: [-430, 4, -610], az: -175, el: 38, dist: 260, shadow: 160, fog: [240, 700] },
-  { u: 5, stop: 'hq', target: [-470, 10, -400], az: -215, el: 24, dist: 190, shadow: 130, fog: [260, 980] },
+  { u: 3, stop: 'port', target: [0, 0, -890], az: -55, el: 34, dist: 430, shadow: 230, fog: [460, 1400] },
+  { u: 3.5, target: [-175, 0, -850], az: -98, el: 42, dist: 300, shadow: 190, fog: [330, 900] },
+  { u: 4, stop: 'rail', target: [-679, 2, -651], az: -135, el: 30, dist: 176, shadow: 120, fog: [240, 860], tall: { dist: 156, target: [-684, 4, -640] } },
+  { u: 4.5, target: [-570, 6, -530], az: -138, el: 35, dist: 270, shadow: 170, fog: [280, 900] },
+  { u: 5, stop: 'hq', target: [-431, 15, -434], az: -138, el: 23, dist: 268, shadow: 150, fog: [340, 1100], tall: { target: [-452, 18, -414], dist: 250 } },
 ];
 
 export const STATES = ['road', 'warehouse', 'mountain', 'port', 'rail', 'hq', 'truck'];
@@ -113,11 +119,13 @@ export const HOTSPOTS = [
   { scene: 'mountain', pos: [226, 36, -388], title: 'Alpine linehaul', text: 'Nightly departures over three passes.' },
   { scene: 'mountain', pos: [70, 30, -300], title: 'Live tracking', text: 'Position and ETA refreshed every 60 seconds.' },
   { scene: 'mountain', pos: [40, 44, -452], title: 'Driver care', text: 'Rest stops planned into every route.' },
-  { scene: 'port', pos: [40, 22, -830], title: 'Sea freight', text: 'FCL and LCL, weekly sailings to 60 ports.' },
-  { scene: 'port', pos: [110, 6, -760], title: 'Customs', text: 'In-house clearance, bonded warehouse on site.' },
-  { scene: 'port', pos: [-40, 10, -700], title: 'Air cargo', text: 'Next-flight-out for urgent consignments.' },
-  { scene: 'rail', pos: [-330, 20, -800], title: 'Terminal crane', text: '40 t lifts, truck to wagon in four minutes.' },
-  { scene: 'rail', pos: [-370, 6, -770], title: 'Combined transport', text: '14 block trains a week.' },
-  { scene: 'hq', pos: [-470, 44, -400], title: 'Control tower', text: 'Dispatch and customer care, 24/7.' },
-  { scene: 'hq', pos: [-440, 6, -372], title: 'Careers', text: '900 colleagues, 60 apprentices a year.' },
+  { scene: 'port', pos: [19, 17, -934], title: 'Sea freight', text: 'FCL and LCL, weekly sailings to 60 ports.' },
+  { scene: 'port', pos: [7, 3, -748], title: 'Customs', text: 'In-house clearance, bonded warehouse on site.' },
+  { scene: 'port', pos: [-150, 9, -790], title: 'Air cargo', text: 'Next-flight-out for urgent consignments.' },
+  { scene: 'rail', pos: [-680, 28, -640], title: 'Terminal crane', text: '40 t lifts, truck to wagon in four minutes.' },
+  { scene: 'rail', pos: [-720, 6, -672], title: 'Combined transport', text: '14 block trains a week.' },
+  { scene: 'rail', pos: [-655, 15, -598], title: 'Container yard', text: '2,400 TEU of stacking space, open 24/7.' },
+  { scene: 'hq', pos: [-446, 53, -399], title: 'Control tower', text: 'Dispatch and customer care, 24/7.' },
+  { scene: 'hq', pos: [-415, 14, -458.2], title: 'Careers', text: '900 colleagues, 60 apprentices a year.' },
+  { scene: 'hq', pos: [-466, 5, -484], title: 'Campus park', text: 'Lunch under the trees, 12 EV chargers next door.' },
 ];

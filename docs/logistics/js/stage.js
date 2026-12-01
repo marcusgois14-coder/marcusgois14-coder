@@ -78,5 +78,5 @@ export function createStage(canvas) {
     sun.shadow.normalBias = texel * 1.6;
   }
 
-  return { renderer, scene, camera, sun, hemi, resize, applyView, size: () => [width, height] };
+  return { renderer, scene, camera, sun, hemi, resize, applyView, size: () => [width, height], portrait: () => tall };
 }

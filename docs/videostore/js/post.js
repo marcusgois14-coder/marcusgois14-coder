@@ -36,7 +36,7 @@ const FINAL_FRAG = /* glsl */`
 varying vec2 vUv;
 uniform sampler2D tScene, tBlur, tTape;
 uniform float uPx;          // device pixels per CSS pixel
-uniform float uTime, uBlurMix, uDim, uTapeOn, uGlitch, uBloom, uExposure, uRange;
+uniform float uTime, uBlurMix, uDim, uTapeOn, uTapeGain, uGlitch, uBloom, uExposure, uRange;
 uniform vec2 uSoften;       // half-texel horizontal offset: tape-like softness that also hides stair-steps
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -61,7 +61,7 @@ void main() {
 
   if (uTapeOn > 0.5) {
     vec4 t = texture2D(tTape, uv);
-    col = col * (1.0 - t.a) + t.rgb;
+    col = col * (1.0 - t.a) + t.rgb * uTapeGain;    // the 8-bit tape layer is lifted so its whites survive the tone curve
   }
 
   // exposure with a soft shoulder (white at ~3x) so the light panels blow out, then a little contrast
@@ -105,7 +105,7 @@ export class Post {
     this.final = mk(FINAL_FRAG, {
       tScene: { value: null }, tBlur: { value: null }, tTape: { value: null },
       uPx: { value: 1 }, uTime: { value: 0 }, uSoften: { value: new THREE.Vector2() },
-      uBlurMix: { value: 0 }, uDim: { value: 1 }, uTapeOn: { value: 0 }, uGlitch: { value: 1 },
+      uBlurMix: { value: 0 }, uDim: { value: 1 }, uTapeOn: { value: 0 }, uTapeGain: { value: 1.8 }, uGlitch: { value: 1 },
       uBloom: { value: this.hdr ? 0.5 : 0.95 }, uExposure: { value: 1.0 }, uRange: { value: 1 / this.outScale },
     });
 

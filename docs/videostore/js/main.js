@@ -105,6 +105,7 @@ async function boot() {
     renderer.setSize(width, height, false);
     post.setSize(width, height, pixelRatio());
     walk.setAspect(width / height);
+    inspect.relayout();
   }
   resize();
   new ResizeObserver(resize).observe($('app'));
@@ -149,6 +150,7 @@ async function boot() {
           const id = typeof opts.section === 'number' ? opts.section : ZONES.findIndex((z) => z.left === opts.section || z.right === opts.section);
           await app.jump(id, instant);
         } else if (typeof opts.s === 'number') await walk.flyTo(opts.s, instant);
+        walk.look(opts.yaw, opts.pitch);
       } else if (name === 'inspect') {
         if (inspect.active && opts.film === undefined) return;
         if (inspect.active) await app.go('aisle', { instant });
@@ -191,7 +193,7 @@ async function boot() {
     tapes.cull(walk.s);
     tapes.update(dt, false);
     inspect.update(dt, calm);
-    hud.update(walk.s, walk.zone);
+    hud.update(walk.s, walk.zone, walk.yaw);
     // one tired tube further down the aisle
     if (!calm) gains[6] = 0.86 + 0.14 * Math.sin(t * 37.0) * Math.sin(t * 5.3) * (Math.sin(t * 0.9) > 0.55 ? 1 : 0.15);
 

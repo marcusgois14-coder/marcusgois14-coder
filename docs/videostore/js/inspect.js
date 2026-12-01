@@ -1,45 +1,54 @@
-// Inspect state: the chosen tape leaves its slot as a high-resolution box, flies to the viewer,
-// spins slowly and can be dragged around; the info panel is filled from the catalogue.
+// Inspect state: the chosen tape leaves its slot as a high-resolution slipcase, flies to the viewer,
+// turns slowly by itself and can be dragged around; the info panel is filled from the catalogue.
 
 import * as THREE from 'three';
 import { CFG } from './config.js';
-import { FILMS, sectionById } from './catalog.js';
-import { drawFront, drawSpine, drawBack, spineColor } from './coverart.js';
+import { FILMS } from './catalog.js';
+import { drawFront, drawSpine, drawBack, drawEnd, trimColor, scuff } from './coverart.js';
 import { makeCanvas, canvasTexture } from './textures.js';
 
 const { w: TW, h: TH, d: TD } = CFG.tape;
-const FACE_W = 512, FACE_H = 918, SPINE_W = 128, FLY = 0.8;
+const FACE_W = 640, FACE_H = 1148, SPINE_W = 160, END_W = 256, END_H = 64, FLY = 0.8;
+const TURN = 0.011, MAX_SPIN = 14;     // radians per dragged pixel; fastest fling in rad/s
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const _from = new THREE.Matrix4(), _pos = new THREE.Vector3(), _q = new THREE.Quaternion(), _scl = new THREE.Vector3();
-const _target = new THREE.Vector3(), _tq = new THREE.Quaternion(), _spin = new THREE.Quaternion(), _dq = new THREE.Quaternion();
+const _target = new THREE.Vector3(), _tq = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _eul = new THREE.Euler();
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
 export class Inspect {
   constructor({ camera, tapes, aniso, panel }) {
     this.camera = camera; this.tapes = tapes; this.panel = panel;
     this.scene = new THREE.Scene();
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x30323a, 1.5));
-    const key = new THREE.DirectionalLight(0xfff4e0, 2.4);
-    key.position.set(-0.6, 0.9, 1.2);
-    this.scene.add(key);
-    this.light = key;
+    // The lights ride with the camera so the box is lit the same way whichever shelf the viewer faces:
+    // warm key from the upper left, a close point light for a sheen that slides over the laminate,
+    // and a cool rim from behind that catches the spine and the trim as the box turns.
+    this.rig = new THREE.Group();
+    this.scene.add(this.rig);
+    const aim = new THREE.Object3D(); aim.position.set(0, 0, -0.4);
+    const key = new THREE.DirectionalLight(0xfff1dc, 1.5); key.position.set(-0.45, 0.6, 0.5); key.target = aim;
+    const rim = new THREE.DirectionalLight(0x9fc8ff, 1.5); rim.position.set(0.8, 0.25, -1.3); rim.target = aim;
+    const sheen = new THREE.PointLight(0xffffff, 0.09, 3, 2); sheen.position.set(-0.16, 0.2, -0.06);
+    this.rig.add(aim, key, rim, sheen, new THREE.HemisphereLight(0xe6ecff, 0x2a2420, 0.95));
+    this.key = key;
 
-    const face = () => { const [c, ctx] = makeCanvas(FACE_W, FACE_H); return { c, ctx, tex: canvasTexture(c, { aniso }) }; };
-    this.front = face(); this.back = face();
-    const [sc, sctx] = makeCanvas(SPINE_W, FACE_H);
-    this.spine = { c: sc, ctx: sctx, tex: canvasTexture(sc, { aniso }) };
-    const mat = (map) => new THREE.MeshStandardMaterial({ map, roughness: 0.42, metalness: 0 });
-    this.edge = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
+    const sheet = (w, h) => { const [c, ctx] = makeCanvas(w, h); return { c, ctx, tex: canvasTexture(c, { aniso }) }; };
+    this.front = sheet(FACE_W, FACE_H); this.back = sheet(FACE_W, FACE_H); this.spine = sheet(SPINE_W, FACE_H);
+    this.top = sheet(END_W, END_H); this.bottom = sheet(END_W, END_H);
+    const mat = (s, rough) => new THREE.MeshStandardMaterial({ map: s.tex, roughness: rough, metalness: 0 });
+    const spineMat = mat(this.spine, 0.42);
     // BoxGeometry material order: +x, -x (both long edges carry the spine art), +y, -y, +z (front), -z (back)
-    const spineMat = mat(this.spine.tex);
-    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(TW, TH, TD), [spineMat, spineMat, this.edge, this.edge, mat(this.front.tex), mat(this.back.tex)]);
+    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(TW, TH, TD),
+      [spineMat, spineMat, mat(this.top, 0.6), mat(this.bottom, 0.7), mat(this.front, 0.36), mat(this.back, 0.4)]);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
 
     this.slot = -1; this.film = null;
-    this.t = 0; this.dir = 0;           // fly progress 0..1 and its direction
-    this.drag = new THREE.Quaternion(); // user rotation in camera space
-    this.vel = { x: 0, y: 0 }; this.spin = 0; this.held = false;
+    this.t = 0; this.dir = 0;             // fly progress 0..1 and its direction
+    this.drag = new THREE.Quaternion();   // user rotation in camera space
+    this.vel = { x: 0, y: 0 }; this.held = false;
+    this.spin = 0; this.spinDir = 1; this.idle = 0; this.sway = 0;
+    this.rest = new THREE.Vector3(0, 0, -0.38);    // resting point in camera space
+    this.fromPos = new THREE.Vector3(); this.fromQ = new THREE.Quaternion();
     this.done = null;
   }
 
@@ -47,17 +56,20 @@ export class Inspect {
   get amount() { return ease(this.t); }
 
   paint(film) {
-    const trim = film.art.palette[2], m = Math.round(FACE_W * 0.022);
-    for (const [side, draw] of [[this.front, drawFront], [this.back, drawBack]]) {
+    const trim = trimColor(film), m = Math.round(FACE_W * 0.024);
+    for (const [side, draw, seed] of [[this.front, drawFront, 11], [this.back, drawBack, 23]]) {
       side.ctx.fillStyle = trim; side.ctx.fillRect(0, 0, FACE_W, FACE_H);
       side.ctx.save(); side.ctx.translate(m, m); draw(side.ctx, film, FACE_W - m * 2, FACE_H - m * 2); side.ctx.restore();
+      scuff(side.ctx, FACE_W, FACE_H, film.index * 31 + seed);
       side.tex.needsUpdate = true;
     }
-    const s = this.spine;
+    const s = this.spine, ms = Math.round(m * 0.5);
     s.ctx.fillStyle = trim; s.ctx.fillRect(0, 0, SPINE_W, FACE_H);
-    s.ctx.save(); s.ctx.translate(0, m); drawSpine(s.ctx, film, SPINE_W, FACE_H - m * 2); s.ctx.restore();
+    s.ctx.save(); s.ctx.translate(ms, m); drawSpine(s.ctx, film, SPINE_W - ms * 2, FACE_H - m * 2); s.ctx.restore();
+    scuff(s.ctx, SPINE_W, FACE_H, film.index * 31 + 5);
     s.tex.needsUpdate = true;
-    this.edge.color.set(spineColor(film));
+    drawEnd(this.top.ctx, film, END_W, END_H, false); this.top.tex.needsUpdate = true;
+    drawEnd(this.bottom.ctx, film, END_W, END_H, true); this.bottom.tex.needsUpdate = true;
   }
 
   fillPanel(film) {
@@ -69,7 +81,22 @@ export class Inspect {
     q('#pGenre').textContent = film.genres.join(' · ');
     q('#pDir').textContent = film.director;
     q('#pCast').textContent = film.cast.join(', ');
-    q('#pTag').textContent = `“${film.tagline}” — shelved in ${sectionById(film.section).label.toLowerCase()}`;
+    q('#pTag').textContent = `“${film.tagline}”`;
+  }
+
+  // Where the tape rests in front of the lens. Landscape: centre-left, beside the panel. Portrait:
+  // centred in the space between the on-screen display and the panel, as large as that space allows.
+  relayout() {
+    const cam = this.camera, host = this.panel.offsetParent;
+    if (!host || !this.active) return;
+    const W = host.clientWidth, H = host.clientHeight;
+    let cx = W * 0.435, cy = H * 0.5, px = H * 0.5;
+    if (W / H < 0.9) {
+      const top = H * 0.1, bottom = this.panel.getBoundingClientRect().top - host.getBoundingClientRect().top - H * 0.02;
+      cx = W / 2; cy = (top + bottom) / 2; px = Math.min((bottom - top) * 0.86, W * 0.8);
+    }
+    const halfH = Math.tan(cam.fov * Math.PI / 360), d = (TH * H) / (2 * halfH * px);
+    this.rest.set((cx / W * 2 - 1) * halfH * cam.aspect * d, (1 - cy / H * 2) * halfH * d, -d);
   }
 
   open(slot, instant) {
@@ -79,12 +106,14 @@ export class Inspect {
     this.paint(this.film);
     this.fillPanel(this.film);
     this.tapes.matrixOf(slot, _from).decompose(_pos, _q, _scl);
-    this.fromPos = _pos.clone(); this.fromQ = _q.clone();
+    this.fromPos.copy(_pos); this.fromQ.copy(_q);
     this.tapes.setHover(-1);
     this.tapes.setHidden(slot);
-    this.drag.identity(); this.vel.x = this.vel.y = 0; this.spin = 0; this.held = false;
+    this.drag.identity(); this.vel.x = this.vel.y = 0; this.held = false;
+    this.spin = -0.42; this.spinDir = 1; this.idle = 0; this.sway = 0;
     this.mesh.visible = true;
     this.panel.hidden = false;
+    this.relayout();
     void this.panel.offsetWidth;
     this.panel.classList.add('on');
     return this.run(1, instant);
@@ -108,38 +137,40 @@ export class Inspect {
     return new Promise((resolve) => { this.done = resolve; });
   }
 
-  // Pointer drag in CSS pixels.
-  rotate(dx, dy) {
-    this.held = true;
-    this.vel.x = dx * 0.011; this.vel.y = dy * 0.011;
-    this.applySpin(this.vel.x, this.vel.y);
+  // Pointer drag in CSS pixels over `seconds`; the box follows the finger and remembers its speed.
+  rotate(dx, dy, seconds) {
+    const ax = dx * TURN, ay = dy * TURN, inv = 0.5 / Math.max(seconds, 0.008);
+    this.held = true; this.idle = 0;
+    this.vel.x = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, this.vel.x * 0.5 + ax * inv));
+    this.vel.y = Math.max(-MAX_SPIN, Math.min(MAX_SPIN, this.vel.y * 0.5 + ay * inv));
+    if (Math.abs(dx) > 1) this.spinDir = Math.sign(dx);
+    this.applySpin(ax, ay);
   }
 
-  release() { this.held = false; }
+  // Let go: a moving pointer flings the box, a resting one just leaves it where it is.
+  release(still) {
+    this.held = false;
+    if (still) this.vel.x = this.vel.y = 0;
+  }
 
   applySpin(ax, ay) {
     _dq.setFromAxisAngle(Y, ax); this.drag.premultiply(_dq);
     _dq.setFromAxisAngle(X, ay); this.drag.premultiply(_dq);
   }
 
-  // Where the tape rests in front of the lens: centre-left in landscape, upper middle in portrait.
-  restPoint(out) {
-    const cam = this.camera, portrait = cam.aspect < 0.9;
-    const d = portrait ? 0.33 : 0.31;
-    const halfH = Math.tan(cam.fov * Math.PI / 360) * d, halfW = halfH * cam.aspect;
-    return out.set(portrait ? 0 : -0.13 * halfW, portrait ? 0.3 * halfH : 0.02 * halfH, -d).applyMatrix4(cam.matrixWorld);
-  }
-
   pose() {
-    const e = ease(this.t);
-    this.restPoint(_target);
-    _spin.setFromAxisAngle(Y, this.spin);
-    _tq.copy(this.camera.quaternion).multiply(this.drag).multiply(_spin);
+    const e = ease(this.t), cam = this.camera;
+    this.rig.position.copy(cam.position); this.rig.quaternion.copy(cam.quaternion);
+    _target.copy(this.rest).applyMatrix4(cam.matrixWorld);
+    // user rotation, then a lazy turn about the box's long axis with a little sway on the other two
+    _tq.copy(cam.quaternion).multiply(this.drag);
+    _eul.set(Math.sin(this.sway * 0.6) * 0.13, this.spin, Math.sin(this.sway * 0.43 + 1) * 0.07, 'XYZ');
+    _tq.multiply(_dq.setFromEuler(_eul));
     const side = this.tapes.slots[this.slot].side;
     this.mesh.position.lerpVectors(this.fromPos, _target, e);
     this.mesh.position.x += -side * Math.sin(Math.PI * e) * 0.12;      // swing clear of the shelf lip
     this.mesh.quaternion.slerpQuaternions(this.fromQ, _tq, e);
-    this.light.intensity = 0.9 + 1.5 * e;
+    this.key.intensity = 0.5 + 1.0 * e;
   }
 
   update(dt, calm) {
@@ -153,10 +184,15 @@ export class Inspect {
       }
     }
     if (!this.held) {
-      const k = Math.exp(-dt * 3.2);
+      const k = Math.exp(-dt * 2.6);
       this.vel.x *= k; this.vel.y *= k;
-      if (Math.abs(this.vel.x) + Math.abs(this.vel.y) > 1e-4) this.applySpin(this.vel.x * dt * 60, this.vel.y * dt * 60);
-      else if (!calm && this.t >= 1) this.spin += dt * 0.42;
+      const coasting = Math.abs(this.vel.x) + Math.abs(this.vel.y) > 0.03;
+      if (coasting) this.applySpin(this.vel.x * dt, this.vel.y * dt);
+      this.idle = coasting ? 0 : this.idle + dt;
+      if (!calm && this.t >= 1) {
+        const g = Math.min(1, this.idle / 0.9);       // ease back into the idle turn after a flick
+        this.spin += dt * 0.45 * this.spinDir * g; this.sway += dt * g;
+      }
     }
     if (this.active) this.pose();
   }

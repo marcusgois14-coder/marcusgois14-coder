@@ -4,8 +4,9 @@
  *   const kit = createKit(atlas);
  *
  *   kit.mat.clay        the one lit material (vertex colours x atlas texture) — share it everywhere
- *   kit.mat.glow        unlit vertex-colour material for lit windows and lamps
- *   kit.rect.mark       atlas rects for decals: mark (white on red, 4:1), markInv, customs, markTall (2.5:1)
+ *   kit.mat.glow        unlit material (vertex colours x atlas) for lit windows, lamps and glazed facades
+ *   kit.rect.mark       atlas rects for decals: mark (white on red, 4:1), markInv, customs, markTall (2.5:1),
+ *                       facade (44 x 16 office panes, see atlas.FACADE), lobby (tall warm glazing)
  *
  *   kit.make.<prefab>(opts) returns a Geo (util.js) you can keep adding to, merge() into a static scene
  *   chunk, or .build() into a BufferGeometry:
@@ -28,6 +29,7 @@
  *   kit.dims            wheelbases / hitch distances / rack levels used by fleet.js and the scenes.
  *
  * Vehicles on a path: see fleet.js (Fleet.addOnPath / addShuttle / addParked).
+ * Larger one-off prefabs (jet, ship, cranes, wagon, locomotive, light container) live in prefabs.js.
  * Conventions: metres, Y up, colours from config.PALETTE, flat facets come from non-indexed geometry
  * with face normals (trees, terrain) — no flatShading flag, so one material serves everything.
  */
@@ -184,7 +186,7 @@ function lamp(h = 9) {
 
 export function createKit(atlas) {
   const clay = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas.texture });
-  const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas.texture });
   const rect = atlas.rect;
   const make = {
     tractor, trailer: (o) => trailer(rect, o), tree, bush, person, box, rackBay, car, lamp,

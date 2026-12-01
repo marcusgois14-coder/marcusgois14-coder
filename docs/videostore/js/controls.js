@@ -5,6 +5,7 @@ import { CFG, ZONES } from './config.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const PORTRAIT = { fov: 72, yaw: -18, pitch: -2, side: 0.32, maxYaw: 62 };
 
 export class Walk {
   constructor(camera) {
@@ -12,18 +13,36 @@ export class Walk {
     this.s = CFG.walkMin; this.target = CFG.walkMin;
     this.yaw = 0; this.pitch = 0; this.yawT = 0; this.pitchT = 0;
     this.maxYaw = 40 * DEG; this.maxPitch = 12 * DEG;
+    this.portrait = false; this.restYaw = 0; this.restPitch = 0;
+    this.side = 0; this.sideT = 0;  // sideways offset from the centre line of the aisle
     this.speed = 0; this.phase = 0;
     this.frozen = false;          // true while a tape is being inspected
     this.arrive = null;           // resolver for a pending flyTo
     this.setAspect(camera.aspect);
   }
 
-  // Wide lens in landscape; taller field of view in portrait so the shelves still frame the aisle.
+  // Wide lens in landscape. A portrait screen is too narrow to hold both shelf runs, so there the
+  // viewer stands right of centre and looks along the right-hand shelves (half of the landscape
+  // view, with big covers at the near edge) and can turn a long way round to face either side.
   setAspect(aspect) {
-    const cam = this.camera;
+    const cam = this.camera, portrait = aspect < 0.85;
     cam.aspect = aspect;
-    cam.fov = aspect >= 1.2 ? 62 : aspect >= 0.85 ? 72 : 86;
+    cam.fov = aspect >= 1.2 ? 62 : portrait ? PORTRAIT.fov : 72;
     cam.updateProjectionMatrix();
+    if (portrait === this.portrait) return;
+    this.portrait = portrait;
+    this.maxYaw = (portrait ? PORTRAIT.maxYaw : 40) * DEG;
+    this.sideT = portrait ? PORTRAIT.side : 0;
+    this.restYaw = portrait ? PORTRAIT.yaw * DEG : 0;
+    this.restPitch = portrait ? PORTRAIT.pitch * DEG : 0;
+    this.yawT = this.restYaw; this.pitchT = this.restPitch;
+    this.side = this.sideT; this.snapLook();
+  }
+
+  // Head direction in degrees (test hook / scripted views).
+  look(yawDeg, pitchDeg) {
+    if (typeof yawDeg === 'number') this.yawT = clamp(yawDeg * DEG, -this.maxYaw, this.maxYaw);
+    if (typeof pitchDeg === 'number') this.pitchT = clamp(pitchDeg * DEG, -30 * DEG, 30 * DEG);
   }
 
   wheel(deltaY) {
@@ -35,7 +54,7 @@ export class Walk {
   lookAt(nx, ny) {
     if (this.frozen) return;
     this.yawT = -nx * this.maxYaw;
-    this.pitchT = -ny * this.maxPitch;
+    this.pitchT = this.restPitch - ny * this.maxPitch;
   }
 
   // Touch: horizontal drag turns, vertical drag walks (swipe up = forward).
@@ -86,8 +105,9 @@ export class Walk {
     const gait = calm ? 0 : Math.min(1, Math.abs(this.speed) / 1.4);
     const idle = calm ? 0 : 1;
     const cam = this.camera;
+    this.side += (this.sideT - this.side) * look;
     cam.position.set(
-      Math.cos(this.phase) * 0.012 * gait + Math.sin(time * 0.53) * 0.004 * idle,
+      this.side + Math.cos(this.phase) * 0.012 * gait + Math.sin(time * 0.53) * 0.004 * idle,
       CFG.eye + Math.abs(Math.sin(this.phase)) * 0.022 * gait + Math.sin(time * 0.81 + 1.3) * 0.004 * idle,
       -this.s,
     );

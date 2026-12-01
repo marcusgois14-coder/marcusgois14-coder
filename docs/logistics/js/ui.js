@@ -73,7 +73,7 @@ export function createUI({ scroll, stops, camera, groundY }) {
         if (on && (Math.abs(x - s.x) > 0.2 || Math.abs(y - s.y) > 0.2)) {
           s.x = x; s.y = y;
           s.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
-          s.el.classList.toggle('hs--left', x > w * 0.62);
+          s.el.classList.toggle('hs--left', x > w * (w < 600 ? 0.5 : 0.62));
           s.el.classList.toggle('hs--below', y < 190);
         }
         if (on && Math.abs(weight - s.w) > 0.01) { s.w = weight; s.el.style.opacity = weight.toFixed(2); }

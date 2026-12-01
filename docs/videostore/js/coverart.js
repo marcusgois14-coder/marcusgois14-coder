@@ -2,135 +2,41 @@
 //
 // Module boundary:
 //   COVER_FONTS                      font shorthand strings to preload before drawing
-//   drawFront(ctx, film, w, h)       front cover into the rect (0,0,w,h) of ctx
-//   drawSpine(ctx, film, w, h)       spine (title reads top-to-bottom)
-//   spineColor(film)                 base colour of the spine (also the box edge colour)
-//   drawBack(ctx, film, w, h)        back cover (synopsis, stills, credits, barcode, rental sticker)
+//   drawFront(ctx, film, w, h)       front cover into the rect (0,0,w,h) of ctx (key art, footer, stickers)
+//   drawSpine(ctx, film, w, h)       spine (title reads top-to-bottom, inventory label near the foot)
+//   drawBack(ctx, film, w, h)        back cover (stills, synopsis, review, billing block, barcode, stickers)
+//   drawEnd(ctx, film, w, h, open)   top flap, or the open end with the cassette inside
 //   drawPoster(ctx, film, w, h)      framed wall poster built from the same key art
-// Layouts are chosen by film.art.layout and coloured by film.art.palette = [bg, bg2, accent, title, ink].
-// All drawing is resolution independent: the same code fills a 144px atlas cell and a 512px close-up.
+//   spineColor(film) / trimColor(film)   base colour of the spine / the slipcase's coloured edge
+//   scuff(ctx, w, h, seed)           shelf wear for the close-up canvases
+// The key art itself lives in layouts-*.js, chosen by film.art.layout and coloured by
+// film.art.palette = [bg, bg2, accent, title, ink]. All drawing is resolution independent: the same
+// code fills a 144px atlas cell and a 640px close-up.
 
-import { makeRng } from './config.js';
+import { makeRng, fontOf, face, sans, lum, contrast, saturation, fitLines, small, clipRect, wrap, muteText } from './artkit.js';
+import { sectionById, filmsOf } from './catalog.js';
+import { LAYOUTS_A } from './layouts-a.js';
+import { LAYOUTS_B } from './layouts-b.js';
+import { LAYOUTS_C } from './layouts-c.js';
 
-const SANS = '"Anton", "Haettenschweiler", "Arial Narrow", Impact, sans-serif';
-const TITLE_FONT = {
-  new: ['400', '"Bungee", "Arial Black", Impact, sans-serif'],
-  family: ['400', '"Chewy", "Comic Sans MS", "Arial Rounded MT Bold", sans-serif'],
-  comedy: ['400', '"Bowlby One", "Arial Black", Impact, sans-serif'],
-  action: ['400', '"Racing Sans One", "Arial Black", Impact, sans-serif'],
-  horror: ['400', '"Creepster", "Chiller", Impact, fantasy'],
-  scifi: ['800', '"Orbitron", "Arial Black", sans-serif'],
-  drama: ['italic 800', '"Playfair Display", Georgia, "Times New Roman", serif'],
-  thriller: ['400', SANS],
-};
+export { COVER_FONTS } from './artkit.js';
 
-export const COVER_FONTS = [
-  ...Object.values(TITLE_FONT).map(([wt, fam]) => `${wt} 32px ${fam.split(',')[0]}`),
-  '400 32px "Permanent Marker"', '400 32px "VT323"',
-];
+const LAYOUTS = { ...LAYOUTS_A, ...LAYOUTS_B, ...LAYOUTS_C };
+const TOP_TITLED = new Set(['road', 'critter', 'cartoon', 'night', 'grid', 'hand', 'door', 'bigtype']);
+const STUDIOS = ['MOONWAFFLE PICTURES', 'KABLAMCO', 'TURNIP STAR', 'REWINDIA', 'GOOD DOG FILMS', 'LATE FEE HOME VIDEO'];
+const OUTLETS = ['THE REWIND GAZETTE', 'COUCH POTATO WEEKLY', 'MIDNIGHT AISLE REVIEW', 'TRACKING MONTHLY', 'THE POPCORN LEDGER', 'LATE RETURNS QUARTERLY'];
+const RAVES = ['Two thumbs, both sticky.', 'Worth every late fee.', 'I rewound it twice.', 'A triumph of the top shelf.', 'Rent it before your neighbour does.',
+  'Ninety-odd minutes well misspent.', 'Do not adjust your tracking.', 'The best thing on tape this week.', 'I forgot to return it on purpose.'];
+const CLOSERS = ['Nothing goes to plan, and that is the plan.', 'By sunrise, somebody owes somebody an apology.', 'The clock is running and so is everyone else.',
+  'What happens next is why this tape is never on the shelf.', 'Some stories you rent. This one you keep past the due date.'];
 
-const fontOf = (film, px) => { const [wt, fam] = TITLE_FONT[film.section] || TITLE_FONT.thriller; return `${wt} ${px}px ${fam}`; };
-const sans = (px) => `400 ${px}px ${SANS}`;
-
-function lum(hex) {
-  const n = parseInt(hex.slice(1), 16);
-  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-}
-const contrast = (bg, a = '#ffffff', b = '#141414') => (lum(bg) > 0.55 ? b : a);
-
-// Break `text` into at most maxLines lines and pick the biggest font that fits the box.
-function fitLines(ctx, text, fontFn, maxW, maxH, maxLines = 4, leading = 0.98) {
-  const words = text.toUpperCase().split(' ');
-  let best = { size: 0, lines: [text.toUpperCase()] };
-  ctx.font = fontFn(100);
-  const widths = words.map((w) => ctx.measureText(w).width);
-  const space = ctx.measureText(' ').width;
-  for (let n = 1; n <= Math.min(maxLines, words.length); n++) {
-    const total = widths.reduce((a, b) => a + b, 0) + space * (words.length - 1);
-    const target = total / n;
-    const lines = []; let cur = [], curW = 0;
-    words.forEach((w, i) => {
-      const add = widths[i] + (cur.length ? space : 0);
-      if (cur.length && curW + add > target * 1.12 && lines.length < n - 1) { lines.push(cur); cur = [w]; curW = widths[i]; }
-      else { cur.push(w); curW += add; }
-    });
-    lines.push(cur);
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l.join(' ')).width));
-    const size = Math.min((maxW / widest) * 100, maxH / (lines.length * leading));
-    if (size > best.size) best = { size, lines: lines.map((l) => l.join(' ')) };
-  }
-  return best;
-}
-
-function drawTitle(ctx, film, cx, top, maxW, maxH, opt = {}) {
-  const fontFn = opt.fontFn || ((px) => fontOf(film, px));
-  const lead = opt.leading || 0.98;
-  const fit = fitLines(ctx, film.title, fontFn, maxW, maxH, opt.maxLines || 4, lead);
-  const size = fit.size;
-  ctx.font = fontFn(size);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const blockH = fit.lines.length * size * lead;
-  let y = top + (maxH - blockH) / 2 + size * lead * 0.5;
-  for (const line of fit.lines) {
-    if (opt.shadow) { ctx.fillStyle = opt.shadow; ctx.fillText(line, cx + size * 0.06, y + size * 0.07); }
-    if (opt.stroke) { ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.14; ctx.strokeStyle = opt.stroke; ctx.strokeText(line, cx, y); }
-    ctx.fillStyle = opt.fill || film.art.palette[3];
-    ctx.fillText(line, cx, y);
-    y += size * lead;
-  }
-  return { size, lines: fit.lines.length };
-}
-
-function small(ctx, text, x, y, px, color, align = 'center', maxW) {
-  ctx.font = sans(px); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
-  ctx.fillText(text.toUpperCase(), x, y, maxW);
-}
-
-const vgrad = (ctx, y0, y1, stops) => {
-  const g = ctx.createLinearGradient(0, y0, 0, y1);
-  stops.forEach(([o, c]) => g.addColorStop(o, c));
-  return g;
-};
-
-function halftone(ctx, w, h, color, alpha, step) {
-  ctx.save(); ctx.fillStyle = color;
-  for (let y = 0, row = 0; y < h; y += step, row++) {
-    for (let x = (row % 2) * step * 0.5; x < w; x += step) {
-      const r = step * 0.42 * (y / h);
-      if (r < 0.3) continue;
-      ctx.globalAlpha = alpha;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
-    }
-  }
-  ctx.restore();
-}
-
-function skyline(ctx, w, y, h, color, rng, minW = 0.05, maxW = 0.13) {
-  ctx.fillStyle = color;
-  let x = -w * 0.02;
-  while (x < w) {
-    const bw = w * rng.range(minW, maxW), bh = h * rng.range(0.3, 1);
-    ctx.fillRect(x, y - bh, bw + 1, bh + 1);
-    if (rng.chance(0.3)) ctx.fillRect(x + bw * 0.4, y - bh - h * 0.18, bw * 0.12, h * 0.2);
-    x += bw;
-  }
-}
-
-function figure(ctx, cx, base, s, color) {
-  // A person built from blocks: head, shoulders, tapering body.
-  ctx.fillStyle = color;
-  ctx.beginPath(); ctx.arc(cx, base - s * 1.52, s * 0.2, 0, 6.283); ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(cx - s * 0.5, base - s * 1.22); ctx.lineTo(cx + s * 0.5, base - s * 1.22);
-  ctx.lineTo(cx + s * 0.62, base - s * 0.45); ctx.lineTo(cx + s * 0.34, base - s * 0.45);
-  ctx.lineTo(cx + s * 0.3, base); ctx.lineTo(cx - s * 0.3, base);
-  ctx.lineTo(cx - s * 0.34, base - s * 0.45); ctx.lineTo(cx - s * 0.62, base - s * 0.45);
-  ctx.closePath(); ctx.fill();
+function dist(a, b) {
+  const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+  return Math.hypot((x >> 16) - (y >> 16), ((x >> 8) & 255) - ((y >> 8) & 255), (x & 255) - (y & 255));
 }
 
 function badge(ctx, film, x, y, r) {
-  // Studio-style roundel + "VHS" mark shared by every cover.
+  // Studio-style roundel shared by every cover.
   const [, , accent, , ink] = film.art.palette;
   ctx.fillStyle = contrast(ink, '#ffffff', '#111111');
   ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill();
@@ -138,192 +44,83 @@ function badge(ctx, film, x, y, r) {
   ctx.beginPath(); ctx.moveTo(x - r * 0.45, y - r * 0.5); ctx.lineTo(x + r * 0.6, y); ctx.lineTo(x - r * 0.45, y + r * 0.5); ctx.closePath(); ctx.fill();
 }
 
-function footer(ctx, film, w, h) {
-  const [, , , , ink] = film.art.palette;
-  const fh = h * 0.07;
-  ctx.fillStyle = ink; ctx.fillRect(0, h - fh, w, fh);
-  const fg = contrast(ink);
-  badge(ctx, film, w * 0.09, h - fh / 2, fh * 0.33);
-  small(ctx, 'VHS', w * 0.8, h - fh / 2, fh * 0.62, fg, 'center');
-  ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1, w * 0.008);
-  ctx.strokeRect(w * 0.885, h - fh * 0.8, w * 0.075, fh * 0.6);
-  small(ctx, film.genres[0].length > 6 ? 'PG' : 'R', w * 0.9225, h - fh / 2, fh * 0.4, fg);
-  small(ctx, `${film.director}`, w * 0.45, h - fh / 2, fh * 0.36, fg, 'center', w * 0.5);
+function ageBox(ctx, film, cx, cy, bw, bh, fg) {
+  ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1, bh * 0.09);
+  ctx.strokeRect(cx - bw / 2, cy - bh / 2, bw, bh);
+  small(ctx, film.age, cx, cy + bh * 0.04, bh * 0.56, fg, 'center', bw * 0.84);
 }
 
-// ---------- key-art layouts ----------
+// Three footer treatments so a row of face-outs does not end in one continuous black strip.
+function footer(ctx, film, w, h) {
+  const [bg, , accent, , ink] = film.art.palette;
+  const fh = h * 0.07, cy = h - fh / 2, style = film.index % 3;
+  if (style === 1) {
+    const fg = '#ffffff';
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(w * 0.05, h - fh * 0.86, w * 0.2, fh * 0.66); ctx.fillRect(w * 0.79, h - fh * 0.86, w * 0.16, fh * 0.66);
+    small(ctx, 'VHS', w * 0.15, cy - fh * 0.02, fh * 0.52, fg);
+    ageBox(ctx, film, w * 0.87, cy - fh * 0.03, w * 0.13, fh * 0.52, fg);
+    return;
+  }
+  const bar = style === 0 ? ink : (lum(accent) > 0.12 ? accent : bg), fg = contrast(bar);
+  ctx.fillStyle = bar; ctx.fillRect(0, h - fh, w, fh);
+  badge(ctx, film, w * 0.09, cy, fh * 0.33);
+  small(ctx, 'VHS', w * 0.78, cy, fh * 0.6, fg);
+  ageBox(ctx, film, w * 0.915, cy, w * 0.1, fh * 0.6, fg);
+  small(ctx, style === 0 ? film.director : STUDIOS[film.index % STUDIOS.length], w * 0.44, cy, fh * 0.36, fg, 'center', w * 0.48);
+}
 
-const LAYOUTS = {
-  sunburst(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-    const cx = w * rng.range(0.4, 0.6), cy = h * 0.4;
-    ctx.fillStyle = bg2; ctx.globalAlpha = 0.85;
-    for (let i = 0; i < 16; i += 2) {
-      const a0 = (i / 16) * 6.283 + 0.2, a1 = ((i + 1) / 16) * 6.283 + 0.2;
-      ctx.beginPath(); ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(a0) * h, cy + Math.sin(a0) * h); ctx.lineTo(cx + Math.cos(a1) * h, cy + Math.sin(a1) * h);
+// Rental-counter stickers slapped over the art.
+function sticker(ctx, film, w, h) {
+  const kind = film.art.sticker;
+  if (!kind) return;
+  const low = TOP_TITLED.has(film.art.layout);        // keep clear of the title
+  ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if (kind === 'pick') {
+    const r = w * 0.19;
+    ctx.translate(w * (low ? 0.8 : 0.78), h * (low ? 0.78 : 0.14)); ctx.rotate(0.2);
+    for (const [dx, col] of [[r * 0.07, 'rgba(0,0,0,.4)'], [0, '#d7ff3d']]) {
+      ctx.fillStyle = col; ctx.beginPath();
+      for (let i = 0; i < 32; i++) { const a = (i / 32) * 6.283, rr = i % 2 ? r : r * 0.86; ctx.lineTo(dx + Math.cos(a) * rr, dx + Math.sin(a) * rr); }
       ctx.closePath(); ctx.fill();
     }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(cx, cy, w * 0.27, 0, 6.283); ctx.fill();
-    figure(ctx, cx, h * 0.66, w * 0.3, ink);
-    ctx.save(); ctx.translate(w / 2, h * 0.76); ctx.rotate(-0.07);
-    ctx.fillStyle = ink; ctx.fillRect(-w * 0.6, -h * 0.13, w * 1.2, h * 0.26);
-    drawTitle(ctx, f, 0, -h * 0.115, w * 0.86, h * 0.23, { fill: title === ink ? bg2 : title });
-    ctx.restore();
-    small(ctx, f.tagline, w / 2, h * 0.055, h * 0.03, contrast(bg), 'center', w * 0.9);
-  },
-
-  grid(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = vgrad(ctx, 0, h * 0.6, [[0, ink], [1, bg]]); ctx.fillRect(0, 0, w, h);
-    const hy = h * 0.6, sx = w * 0.5, sr = w * 0.3;
-    ctx.fillStyle = vgrad(ctx, hy - sr * 2, hy, [[0, accent], [1, bg2]]);
-    ctx.beginPath(); ctx.arc(sx, hy - sr * 0.55, sr, 0, 6.283); ctx.fill();
-    ctx.fillStyle = bg;
-    for (let i = 0; i < 5; i++) ctx.fillRect(sx - sr, hy - sr * 0.55 + sr * (0.12 + i * 0.19), sr * 2, sr * (0.03 + i * 0.022));
-    ctx.fillStyle = ink; ctx.fillRect(0, hy, w, h - hy);
-    ctx.strokeStyle = bg2; ctx.lineWidth = Math.max(1, w * 0.008); ctx.globalAlpha = 0.9;
-    for (let i = -8; i <= 8; i++) { ctx.beginPath(); ctx.moveTo(sx + i * w * 0.035, hy); ctx.lineTo(sx + i * w * 0.32, h); ctx.stroke(); }
-    for (let i = 0; i < 7; i++) { const y = hy + (h - hy) * Math.pow(i / 7, 1.9); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
-    ctx.globalAlpha = 1;
-    if (rng.chance(0.6)) skyline(ctx, w, hy, h * 0.1, ink, rng);
-    drawTitle(ctx, f, w / 2, h * 0.05, w * 0.88, h * 0.24, { fill: title, shadow: bg2 });
-    small(ctx, f.tagline, w / 2, h * 0.885, h * 0.03, contrast(ink), 'center', w * 0.9);
-  },
-
-  blocks(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = bg2; ctx.fillRect(0, h * 0.56, w, h * 0.44);
-    ctx.fillStyle = accent;
-    ctx.beginPath(); ctx.arc(w * rng.range(0.3, 0.7), h * 0.3, w * 0.3, 0, 6.283); ctx.fill();
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.moveTo(-w * 0.1, h * 0.56); ctx.lineTo(w * 0.35, h * 0.22); ctx.lineTo(w * 0.62, h * 0.44); ctx.lineTo(w * 0.8, h * 0.3); ctx.lineTo(w * 1.1, h * 0.56); ctx.closePath(); ctx.fill();
-    ctx.save(); ctx.translate(w / 2, h * 0.6); ctx.rotate(rng.range(-0.06, 0.06));
-    ctx.fillStyle = contrast(title, '#f4f4ee', '#111111'); ctx.fillRect(-w * 0.46, -h * 0.12, w * 0.92, h * 0.24);
-    drawTitle(ctx, f, 0, -h * 0.105, w * 0.84, h * 0.21, { fill: title });
-    ctx.restore();
-    small(ctx, f.cast.join('   '), w / 2, h * 0.06, h * 0.028, contrast(bg), 'center', w * 0.9);
-    small(ctx, f.tagline, w / 2, h * 0.84, h * 0.03, contrast(bg2), 'center', w * 0.9);
-  },
-
-  silhouette(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = vgrad(ctx, 0, h, [[0, bg], [1, bg2]]); ctx.fillRect(0, 0, w, h);
-    halftone(ctx, w, h * 0.7, accent, 0.5, w * 0.06);
-    const two = rng.chance(0.5);
-    if (two) { figure(ctx, w * 0.3, h * 0.74, w * 0.3, ink); figure(ctx, w * 0.68, h * 0.74, w * 0.36, ink); }
-    else figure(ctx, w * 0.5, h * 0.76, w * 0.46, ink);
-    ctx.fillStyle = accent; ctx.fillRect(0, h * 0.6, w, h * 0.012);
-    drawTitle(ctx, f, w / 2, h * 0.62, w * 0.9, h * 0.27, { fill: title, stroke: title === ink ? contrast(title) : ink });
-    small(ctx, f.cast[0] + '  ·  ' + f.cast[1], w / 2, h * 0.05, h * 0.032, contrast(bg), 'center', w * 0.9);
-  },
-
-  night(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = vgrad(ctx, 0, h * 0.8, [[0, ink], [0.55, bg], [1, bg2]]); ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 60; i++) { ctx.globalAlpha = rng.range(0.2, 0.9); const r = w * rng.range(0.003, 0.009); ctx.fillRect(rng() * w, rng() * h * 0.6, r, r); }
-    ctx.globalAlpha = 1;
-    const mx = w * rng.range(0.25, 0.75), my = h * 0.5, mr = w * 0.2;
-    const glow = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 2.6);
-    glow.addColorStop(0, accent); glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.globalAlpha = 0.45; ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill();
-    // lone house / tower against the moon
-    ctx.fillStyle = ink;
-    const hx = w * rng.range(0.3, 0.6);
-    ctx.fillRect(hx, h * 0.62, w * 0.24, h * 0.2);
-    ctx.beginPath(); ctx.moveTo(hx - w * 0.03, h * 0.62); ctx.lineTo(hx + w * 0.12, h * 0.53); ctx.lineTo(hx + w * 0.27, h * 0.62); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = accent; ctx.fillRect(hx + w * 0.14, h * 0.66, w * 0.045, h * 0.035);
-    ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.moveTo(0, h * 0.8); ctx.quadraticCurveTo(w * 0.3, h * 0.7, w * 0.6, h * 0.79); ctx.quadraticCurveTo(w * 0.85, h * 0.84, w, h * 0.76); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
-    drawTitle(ctx, f, w / 2, h * 0.06, w * 0.88, h * 0.28, { fill: title, shadow: 'rgba(0,0,0,.7)' });
-    small(ctx, f.tagline, w / 2, h * 0.875, h * 0.03, title, 'center', w * 0.9);
-  },
-
-  stripes(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-    ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(rng.chance(0.5) ? -0.5 : 0.5);
-    ctx.fillStyle = bg2;
-    for (let i = -8; i < 8; i += 2) ctx.fillRect(-h, i * h * 0.075, h * 2, h * 0.075);
-    ctx.restore();
-    const bx = w * rng.range(0.28, 0.72), by = h * 0.26, br = w * 0.26;
-    ctx.fillStyle = accent; ctx.beginPath();
-    for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283, r = i % 2 ? br : br * 0.8; ctx.lineTo(bx + Math.cos(a) * r, by + Math.sin(a) * r); }
-    ctx.closePath(); ctx.fill();
-    small(ctx, String(f.year), bx, by, br * 0.6, contrast(accent));
-    ctx.save(); ctx.translate(w / 2, h * 0.62); ctx.rotate(-0.1);
-    ctx.fillStyle = ink === title ? contrast(ink) : ink; ctx.fillRect(-w * 0.7, -h * 0.15, w * 1.4, h * 0.3);
-    drawTitle(ctx, f, 0, -h * 0.135, w * 0.86, h * 0.27, { fill: title });
-    ctx.restore();
-    small(ctx, f.tagline, w / 2, h * 0.875, h * 0.03, contrast(bg), 'center', w * 0.9);
-  },
-
-  frame(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = bg2; ctx.lineWidth = w * 0.02; ctx.strokeRect(w * 0.06, h * 0.035, w * 0.88, h * 0.875);
-    ctx.lineWidth = Math.max(1, w * 0.006); ctx.strokeRect(w * 0.09, h * 0.052, w * 0.82, h * 0.841);
-    // oval vignette with a little landscape inside
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(w / 2, h * 0.33, w * 0.3, h * 0.2, 0, 0, 6.283); ctx.clip();
-    ctx.fillStyle = vgrad(ctx, h * 0.13, h * 0.53, [[0, bg2], [0.6, accent], [1, bg]]); ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = contrast(bg, '#f6ecd2', '#16120e'); ctx.globalAlpha = 0.9;
-    ctx.beginPath(); ctx.arc(w * rng.range(0.38, 0.62), h * 0.3, w * 0.09, 0, 6.283); ctx.fill();
-    ctx.globalAlpha = 1; ctx.fillStyle = ink;
-    ctx.beginPath(); ctx.moveTo(0, h * 0.46); ctx.quadraticCurveTo(w * 0.4, h * 0.36, w, h * 0.44); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
-    figure(ctx, w * rng.range(0.4, 0.6), h * 0.5, w * 0.09, ink);
-    ctx.restore();
-    drawTitle(ctx, f, w / 2, h * 0.56, w * 0.74, h * 0.23, { fill: title, leading: 1.05 });
-    ctx.fillStyle = bg2; ctx.fillRect(w * 0.35, h * 0.815, w * 0.3, Math.max(1, h * 0.004));
-    small(ctx, 'A FILM BY ' + f.director, w / 2, h * 0.85, h * 0.03, contrast(bg), 'center', w * 0.74);
-    small(ctx, f.cast.join(' · '), w / 2, h * 0.09, h * 0.026, contrast(bg), 'center', w * 0.74);
-  },
-
-  cartoon(ctx, f, w, h, rng) {
-    const [bg, bg2, accent, title, ink] = f.art.palette;
-    ctx.fillStyle = vgrad(ctx, 0, h, [[0, bg], [1, '#ffffff']]); ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.85;
-    for (let i = 0; i < 3; i++) { const x = w * rng.range(0.1, 0.9), y = h * rng.range(0.3, 0.5); ctx.beginPath(); ctx.ellipse(x, y, w * 0.16, h * 0.028, 0, 0, 6.283); ctx.ellipse(x + w * 0.07, y - h * 0.02, w * 0.1, h * 0.03, 0, 0, 6.283); ctx.fill(); }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = bg2;
-    ctx.beginPath(); ctx.moveTo(0, h * 0.7); ctx.quadraticCurveTo(w * 0.3, h * 0.58, w * 0.62, h * 0.7); ctx.quadraticCurveTo(w * 0.85, h * 0.77, w, h * 0.66); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
-    // googly-eyed hero
-    const cx = w * rng.range(0.4, 0.6), cy = h * 0.6, r = w * 0.25;
-    ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(cx, cy + r * 0.08, r * 1.08, r * 1.02, 0, 0, 6.283); ctx.fill();
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.94, 0, 0, 6.283); ctx.fill();
-    for (const sgn of [-1, 1]) {
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx + sgn * r * 0.36, cy - r * 0.2, r * 0.27, 0, 6.283); ctx.fill();
-      ctx.fillStyle = '#111111'; ctx.beginPath(); ctx.arc(cx + sgn * r * 0.4, cy - r * 0.15, r * 0.12, 0, 6.283); ctx.fill();
-    }
-    ctx.strokeStyle = '#111111'; ctx.lineWidth = r * 0.09; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(cx, cy + r * 0.22, r * 0.36, 0.25, 2.9); ctx.stroke();
-    drawTitle(ctx, f, w / 2, h * 0.04, w * 0.9, h * 0.27, { fill: title, stroke: ink });
-    small(ctx, f.tagline, w / 2, h * 0.875, h * 0.032, contrast(bg2), 'center', w * 0.9);
-  },
-};
+    ctx.fillStyle = '#15151a'; ctx.font = face('bowlby', r * 0.4);
+    ctx.fillText('STAFF', 0, -r * 0.2); ctx.fillText('PICK', 0, r * 0.24);
+    ctx.fillStyle = '#c5202b'; ctx.font = face('marker', r * 0.26); ctx.fillText('★', 0, r * 0.62);
+  } else if (kind === 'two') {
+    const sw = w * 0.5, sh = h * 0.085;
+    ctx.translate(w * 0.31, h * (low ? 0.8 : 0.135)); ctx.rotate(-0.13);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(-sw / 2 + sw * 0.03, -sh / 2 + sw * 0.03, sw, sh);
+    ctx.fillStyle = '#1f47b8'; ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+    ctx.fillStyle = '#ffffff'; ctx.font = face('marker', sh * 0.5); ctx.fillText('2 NIGHTS', 0, -sh * 0.14, sw * 0.9);
+    ctx.fillStyle = '#ffe14a'; ctx.font = face('marker', sh * 0.34); ctx.fillText('$2.99', 0, sh * 0.28);
+  } else {
+    const sw = w * 0.42, sh = h * 0.07;
+    ctx.translate(w * 0.7, h * 0.855); ctx.rotate(-0.09);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(-sw / 2 + sw * 0.03, -sh / 2 + sw * 0.03, sw, sh);
+    ctx.fillStyle = '#ffe14a'; ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
+    ctx.fillStyle = '#c5202b'; ctx.fillRect(-sw / 2, -sh / 2, sw, sh * 0.16);
+    ctx.fillStyle = '#15151a'; ctx.font = sans(sh * 0.36);
+    ctx.fillText('BE KIND', 0, -sh * 0.08, sw * 0.9); ctx.fillText('REWIND', 0, sh * 0.28, sw * 0.9);
+  }
+  ctx.restore();
+}
 
 // Darkened corners and a faint sheen so the flat artwork reads as a printed sleeve.
 function printFinish(ctx, w, h) {
   const v = ctx.createRadialGradient(w * 0.5, h * 0.42, h * 0.18, w * 0.5, h * 0.5, h * 0.78);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.34)');
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.3)');
   ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
   const s = ctx.createLinearGradient(0, 0, w, h * 0.6);
   s.addColorStop(0, 'rgba(255,255,255,.1)'); s.addColorStop(0.4, 'rgba(255,255,255,0)');
   ctx.fillStyle = s; ctx.fillRect(0, 0, w, h);
 }
 
-function keyArt(ctx, film, w, h) {
-  const rng = makeRng(1000 + film.index * 7919);
+// `take` reseeds the layout, which gives a different "shot" of the same film (used for the back-cover stills).
+function keyArt(ctx, film, w, h, take = 0) {
+  const rng = makeRng(1000 + film.index * 7919 + take * 104729);
+  ctx.save();
   (LAYOUTS[film.art.layout] || LAYOUTS.blocks)(ctx, film, w, h, rng);
-}
-
-function clipRect(ctx, x, y, w, h, fn) {
-  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.translate(x, y); fn(); ctx.restore();
+  ctx.restore();
 }
 
 export function drawFront(ctx, film, w, h) {
@@ -331,6 +128,7 @@ export function drawFront(ctx, film, w, h) {
     keyArt(ctx, film, w, h);
     printFinish(ctx, w, h);
     footer(ctx, film, w, h);
+    sticker(ctx, film, w, h);
   });
 }
 
@@ -349,88 +147,167 @@ export function spineColor(film) {
   return [ink, ink, bg, ink, ink, bg2][film.index % 6];
 }
 
+// The slipcase's coloured cardboard edge: the liveliest colour of the palette, never a murky one.
+export function trimColor(film) {
+  const [bg, bg2, accent, title] = film.art.palette;
+  const ok = (c) => saturation(c) > 0.5 && lum(c) > 0.18 && lum(c) < 0.8 && dist(c, bg) > 110;
+  return [accent, title, bg2].find(ok) || ['#d4202c', '#f2c21c', '#1f47b8'].find((c) => dist(c, bg) > 150) || '#d4202c';
+}
+
 export function drawSpine(ctx, film, w, h) {
-  const [, , accent, title] = film.art.palette;
-  const base = spineColor(film);
+  const [bg, , accent, title, ink] = film.art.palette;
+  const base = spineColor(film), style = film.index % 4;
+  const pick = (on) => contrast(on, lum(title) > 0.5 ? title : '#ffffff', lum(title) < 0.5 ? title : '#141414');
   clipRect(ctx, 0, 0, w, h, () => {
     ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = accent; ctx.fillRect(0, h * 0.115, w, h * 0.012); ctx.fillRect(0, h * 0.87, w, h * 0.012);
-    badge(ctx, film, w / 2, h * 0.06, w * 0.3);
-    const fg = contrast(base, lum(title) > 0.5 ? title : '#ffffff', lum(title) < 0.5 ? title : '#141414');
-    ctx.save(); ctx.translate(w / 2, h * 0.5); ctx.rotate(Math.PI / 2);
+    let band = base, t0 = 0.15, t1 = 0.8;
+    if (style === 1) {
+      // thumbnail of the key art at the head of the spine
+      clipRect(ctx, 0, 0, w, w * 1.25, () => { ctx.translate(-w * 1.1, -w * 1.5); keyArt(ctx, film, w * 3.2, w * 3.2 * 1.79); });
+      ctx.fillStyle = accent; ctx.fillRect(0, w * 1.25, w, h * 0.01);
+      t0 = (w * 1.25) / h + 0.02;
+    } else {
+      if (style === 2) { band = base === bg ? ink : bg; ctx.fillStyle = band; ctx.fillRect(0, h * 0.13, w, h * 0.68); }
+      if (style === 3) { ctx.fillStyle = accent; ctx.fillRect(0, 0, w * 0.2, h); }
+      ctx.fillStyle = accent; ctx.fillRect(0, h * 0.118, w, h * 0.01); ctx.fillRect(0, h * 0.812, w, h * 0.01);
+      badge(ctx, film, w / 2, h * 0.06, w * 0.3);
+    }
+    ctx.save(); ctx.translate(w * (style === 3 ? 0.6 : 0.5), h * (t0 + t1) / 2); ctx.rotate(Math.PI / 2);
     const fontFn = (px) => fontOf(film, px);
-    const fit = fitLines(ctx, film.title, fontFn, h * 0.7, w * 0.74, 1);
-    ctx.font = fontFn(fit.size); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+    const fit = fitLines(ctx, film.title, fontFn, h * (t1 - t0) * 0.94, w * (style === 3 ? 0.6 : 0.74), 1);
+    ctx.font = fontFn(fit.size); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = pick(band);
     ctx.fillText(fit.lines[0], 0, w * 0.03);
     ctx.restore();
+    // the shop's inventory label with a genre dot, at the same height on every tape
+    ctx.fillStyle = '#f3f0e4'; ctx.fillRect(w * 0.12, h * 0.835, w * 0.76, h * 0.058);
+    ctx.fillStyle = sectionById(film.section).band;
+    ctx.beginPath(); ctx.arc(w * 0.3, h * 0.864, w * 0.12, 0, 6.283); ctx.fill();
+    ctx.fillStyle = '#1b1b1b'; ctx.font = `400 ${w * 0.3}px "VT323", "Courier New", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(film.code.slice(0, 3), w * 0.63, h * 0.866, w * 0.42);
     ctx.fillStyle = contrast(base); ctx.globalAlpha = 0.9;
-    ctx.fillRect(w * 0.18, h * 0.9, w * 0.64, h * 0.075);
+    ctx.fillRect(w * 0.18, h * 0.915, w * 0.64, h * 0.062);
     ctx.globalAlpha = 1;
-    small(ctx, 'VHS', w / 2, h * 0.938, w * 0.3, base, 'center', w * 0.56);
+    small(ctx, 'VHS', w / 2, h * 0.948, w * 0.3, base, 'center', w * 0.56);
   });
 }
 
-function wrap(ctx, text, x, y, maxW, lineH, maxLines = 99) {
-  const words = text.split(' '); let line = '', n = 0;
-  for (const word of words) {
-    const test = line ? line + ' ' + word : word;
-    if (ctx.measureText(test).width > maxW && line) {
-      ctx.fillText(line, x, y + n * lineH); n++; line = word;
-      if (n >= maxLines) return n;
-    } else line = test;
-  }
-  ctx.fillText(line, x, y + n * lineH);
-  return n + 1;
+export function drawEnd(ctx, film, w, h, open) {
+  const trim = trimColor(film);
+  ctx.fillStyle = trim; ctx.fillRect(0, 0, w, h);
+  if (!open) { small(ctx, film.title, w / 2, h * 0.52, h * 0.44, contrast(trim), 'center', w * 0.86); return; }
+  const m = h * 0.13;
+  ctx.fillStyle = '#060607'; ctx.fillRect(m, m, w - m * 2, h - m * 2);
+  ctx.fillStyle = '#1d1d21'; ctx.fillRect(m * 1.5, m * 2, w - m * 3, h - m * 4);
+  ctx.fillStyle = '#e9e6da'; ctx.fillRect(w * 0.18, h * 0.34, w * 0.64, h * 0.32);
+  small(ctx, film.title, w / 2, h * 0.51, h * 0.2, '#1a1a1a', 'center', w * 0.58);
+}
+
+function barcode(ctx, rng, x, y, bw, bh, text) {
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, bw, bh);
+  ctx.fillStyle = '#111111';
+  for (let px = x + bw * 0.06; px < x + bw * 0.94;) { const t = bw * rng.pick([0.012, 0.02, 0.032]); ctx.fillRect(px, y + bh * 0.1, t, bh * 0.62); px += t + bw * rng.pick([0.012, 0.02]); }
+  ctx.font = `400 ${bh * 0.17}px "Courier New", monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + bw / 2, y + bh * 0.86);
 }
 
 export function drawBack(ctx, film, w, h) {
-  const [bg, bg2, accent, , ink] = film.art.palette;
-  const paper = lum(ink) < 0.3 ? ink : '#141416';
-  const fg = '#f1efe6';
+  const [bg, bg2, accent, title, ink] = film.art.palette;
+  const light = film.index % 3 === 1;                                   // a third of the sleeves have pale backs
+  const paper = light ? '#ece6d4' : (lum(ink) < 0.16 ? ink : '#131316');
+  const fg = light ? '#1a1a1c' : '#f1efe6', dim = light ? 'rgba(20,20,24,.74)' : 'rgba(241,239,230,.76)';
+  const hot = [accent, bg2, bg, title].find((c) => saturation(c) > 0.45 && Math.abs(lum(c) - lum(paper)) > 0.28) || (light ? '#b3261e' : '#ffd23a');
   const rng = makeRng(77 + film.index * 131);
+  const mx = w * 0.07, cw = w - mx * 2, serif = 'Georgia, "Times New Roman", serif';
   clipRect(ctx, 0, 0, w, h, () => {
     ctx.fillStyle = paper; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = accent; ctx.fillRect(0, 0, w, h * 0.012);
-    // two "stills": crops of the key art at different zooms
-    const sw = w * 0.4, sh = h * 0.15;
-    [[w * 0.07, h * 0.045, 1.5], [w * 0.53, h * 0.045, 2.3]].forEach(([x, y, zoom]) => {
+    ctx.fillStyle = hot; ctx.fillRect(0, 0, w, h * 0.082);
+    const tf = fitLines(ctx, film.title, (px) => fontOf(film, px), cw, h * 0.05, 1);
+    ctx.font = fontOf(film, tf.size); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = contrast(hot);
+    ctx.fillText(tf.lines[0], mx, h * 0.044);
+
+    // three stills: other "shots" of the key art, the small ones colour-graded
+    const sy = h * 0.105, gap = h * 0.011, bigW = cw * 0.6, bigH = h * 0.2, smW = cw - bigW - gap, smH = (bigH - gap) / 2;
+    const still = (x, y, sw, sh, zoom, fx, fy, take, grade) => {
       clipRect(ctx, x, y, sw, sh, () => {
-        ctx.translate(-sw * rng.range(0.1, 0.5) * (zoom - 1), -sh * zoom * rng.range(0.5, 1.2));
-        keyArt(ctx, film, sw * zoom, sw * zoom * 1.81);
+        const aw = sw * zoom, ah = aw * 1.79;
+        ctx.translate(-(aw - sw) * fx, -(ah - sh) * fy);
+        muteText(true); keyArt(ctx, film, aw, ah, take); muteText(false);
       });
-      ctx.strokeStyle = fg; ctx.lineWidth = w * 0.006; ctx.strokeRect(x, y, sw, sh);
-    });
+      if (grade) { ctx.globalAlpha = 0.22; ctx.fillStyle = grade; ctx.fillRect(x, y, sw, sh); ctx.globalAlpha = 1; }
+      ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1, w * 0.005); ctx.strokeRect(x, y, sw, sh);
+    };
+    still(mx, sy, bigW, bigH, 1.3, 0.5, 0.36, 1, null);
+    still(mx + bigW + gap, sy, smW, smH, 2.1, rng.range(0.15, 0.85), 0.3, 2, accent);
+    still(mx + bigW + gap, sy + smH + gap, smW, smH, 2.8, rng.range(0.2, 0.8), 0.4, 3, bg2);
+
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillStyle = lum(accent) > 0.25 ? accent : fg; ctx.font = fontOf(film, h * 0.034);
-    let y = h * 0.225;
-    y += wrap(ctx, film.tagline.toUpperCase(), w * 0.07, y, w * 0.86, h * 0.038, 3) * h * 0.038 + h * 0.014;
-    ctx.fillStyle = fg; ctx.font = `400 ${h * 0.0235}px Georgia, "Times New Roman", serif`;
-    y += wrap(ctx, film.synopsis, w * 0.07, y, w * 0.86, h * 0.031, 9) * h * 0.031 + h * 0.02;
-    ctx.fillStyle = bg2 === paper ? bg : bg2; ctx.fillRect(w * 0.07, y, w * 0.86, h * 0.004);
-    y += h * 0.022;
-    ctx.fillStyle = fg; ctx.globalAlpha = 0.85; ctx.font = sans(h * 0.022);
-    const credits = `LATE FEE HOME VIDEO PRESENTS A ${film.director.toUpperCase()} FILM   ${film.cast.join('   ').toUpperCase()}   "${film.title.toUpperCase()}"   RUNNING TIME ${film.runtime}   COLOUR   HI-FI STEREO   © ${film.year}`;
-    wrap(ctx, credits, w * 0.07, y, w * 0.86, h * 0.027, 5);
-    ctx.globalAlpha = 1;
-    // barcode
-    const bx = w * 0.07, byy = h * 0.86, bw = w * 0.3, bh = h * 0.085;
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, byy, bw, bh);
-    ctx.fillStyle = '#111111';
-    for (let x = bx + bw * 0.06; x < bx + bw * 0.94;) { const t = bw * rng.pick([0.012, 0.02, 0.032]); ctx.fillRect(x, byy + bh * 0.1, t, bh * 0.66); x += t + bw * rng.pick([0.012, 0.02]); }
-    ctx.font = `400 ${bh * 0.16}px "Courier New", monospace`; ctx.textAlign = 'center';
-    ctx.fillText(film.code.replace('-', ' '), bx + bw / 2, byy + bh * 0.8);
-    // rating box
-    ctx.strokeStyle = fg; ctx.lineWidth = w * 0.007; ctx.strokeRect(w * 0.42, byy, w * 0.14, bh);
-    small(ctx, film.genres[0].length > 6 ? 'PG' : 'R', w * 0.49, byy + bh * 0.42, bh * 0.46, fg);
-    small(ctx, 'RATED', w * 0.49, byy + bh * 0.82, bh * 0.16, fg);
-    // rental sticker
-    ctx.save(); ctx.translate(w * 0.78, byy + bh * 0.42); ctx.rotate(-0.06);
-    ctx.fillStyle = '#f6f1d8'; ctx.fillRect(-w * 0.17, -bh * 0.62, w * 0.34, bh * 1.24);
-    ctx.fillStyle = '#c5202b'; ctx.fillRect(-w * 0.17, -bh * 0.62, w * 0.34, bh * 0.3);
-    small(ctx, 'LATE FEE VIDEO', 0, -bh * 0.46, bh * 0.2, '#ffffff', 'center', w * 0.3);
-    ctx.font = `400 ${bh * 0.3}px "VT323", "Courier New", monospace`; ctx.fillStyle = '#1b1b1b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(film.code, 0, -bh * 0.06);
-    small(ctx, 'BE KIND · REWIND', 0, bh * 0.36, bh * 0.17, '#1b1b1b', 'center', w * 0.3);
+    let y = sy + bigH + h * 0.03;
+    ctx.fillStyle = hot; ctx.font = fontOf(film, h * 0.034);
+    y += wrap(ctx, film.tagline.toUpperCase(), mx, y, cw, h * 0.04, 3) * h * 0.04 + h * 0.014;
+    ctx.fillStyle = fg; ctx.font = `400 ${h * 0.0245}px ${serif}`;
+    y += wrap(ctx, `${film.synopsis} ${CLOSERS[film.index % CLOSERS.length]}`, mx, y, cw, h * 0.0325, 7) * h * 0.0325 + h * 0.012;
+    const mates = filmsOf(film.section).filter((x) => x !== film), m0 = mates[film.index % mates.length], m1 = mates[(film.index + 3) % mates.length];
+    ctx.fillStyle = dim; ctx.font = `italic 400 ${h * 0.0205}px ${serif}`;
+    y += wrap(ctx, `Stay tuned after the feature for previews of ${m0.title} and ${m1.title}.`, mx, y, cw, h * 0.028, 2) * h * 0.028 + h * 0.022;
+
+    // press quote
+    ctx.fillStyle = hot; ctx.fillRect(mx, y, w * 0.012, h * 0.062);
+    ctx.fillStyle = fg; ctx.font = `italic 700 ${h * 0.026}px ${serif}`;
+    ctx.fillText(`“${RAVES[(film.index * 5 + 2) % RAVES.length]}”`, mx + w * 0.035, y, cw - w * 0.035);
+    ctx.fillStyle = dim; ctx.font = sans(h * 0.019);
+    ctx.fillText(`★★★★  ${OUTLETS[(film.index * 3 + 1) % OUTLETS.length]}`, mx + w * 0.035, y + h * 0.037);
+    // billing block, sitting on the foot of the sleeve
+    y = Math.max(y + h * 0.084, h * 0.722);
+    ctx.fillStyle = dim; ctx.fillRect(mx, y, cw, Math.max(1, h * 0.0016));
+    ctx.font = sans(h * 0.0205); ctx.textAlign = 'center';
+    const bill = `${STUDIOS[film.index % STUDIOS.length]} PRESENTS  A ${film.director} FILM  ${film.cast.join('  ')}  “${film.title}”  MUSIC BY ${film.crew[0]}  EDITED BY ${film.crew[1]}  WRITTEN AND DIRECTED BY ${film.director}`;
+    wrap(ctx, bill.toUpperCase(), w / 2, y + h * 0.014, cw, h * 0.0255, y > h * 0.76 ? 2 : 4);
+
+    // foot: small print, barcode, age box, format boxes; the shop's property label is stuck over the corner
+    const by = h * 0.872, bh = h * 0.084;
+    small(ctx, `${film.year} · ${film.runtime} · COLOUR · FOR HOME RENTAL ONLY · NOT FOR RESALE`, mx, by - h * 0.016, h * 0.0145, fg, 'left', cw);
+    barcode(ctx, rng, mx, by, w * 0.28, bh, film.code.replace('-', ' '));
+    ctx.strokeStyle = fg; ctx.lineWidth = Math.max(1, w * 0.006); ctx.strokeRect(w * 0.385, by, w * 0.13, bh);
+    small(ctx, film.age, w * 0.45, by + bh * 0.4, bh * 0.42, fg, 'center', w * 0.11);
+    small(ctx, 'AGE GUIDE', w * 0.45, by + bh * 0.82, bh * 0.15, fg, 'center', w * 0.11);
+    ctx.fillStyle = fg; ctx.fillRect(w * 0.545, by, w * 0.13, bh * 0.46);
+    small(ctx, 'VHS', w * 0.61, by + bh * 0.25, bh * 0.36, paper);
+    ctx.strokeRect(w * 0.545, by + bh * 0.54, w * 0.13, bh * 0.46);
+    small(ctx, 'HI-FI STEREO', w * 0.61, by + bh * 0.78, bh * 0.16, fg, 'center', w * 0.11);
+    ctx.save(); ctx.translate(w * 0.825, by + bh * 0.4); ctx.rotate(-0.07);
+    const lw = w * 0.29, lh = bh * 1.12;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(-lw / 2 + lw * 0.02, -lh / 2 + lw * 0.02, lw, lh);
+    ctx.fillStyle = '#f6f1d8'; ctx.fillRect(-lw / 2, -lh / 2, lw, lh);
+    ctx.fillStyle = '#c5202b'; ctx.fillRect(-lw / 2, -lh / 2, lw, lh * 0.28);
+    small(ctx, 'LATE FEE VIDEO', 0, -lh * 0.35, lh * 0.2, '#ffffff', 'center', lw * 0.9);
+    ctx.font = `400 ${lh * 0.3}px "VT323", "Courier New", monospace`; ctx.fillStyle = '#1b1b1b'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(film.code, 0, 0);
+    ctx.font = face('marker', lh * 0.19); ctx.fillStyle = '#1f47b8';
+    ctx.fillText(`due ${film.rented.slice(0, 6).toLowerCase()}`, 0, lh * 0.3, lw * 0.9);
     ctx.restore();
   });
+}
+
+// Shelf wear for the close-up: rubbed edges, dinged corners, one faint crease.
+export function scuff(ctx, w, h, seed) {
+  const rng = makeRng(seed);
+  ctx.save();
+  ctx.strokeStyle = '#ffffff'; ctx.lineCap = 'round';
+  for (let i = 0; i < 44; i++) {
+    const e = rng.int(0, 3), a = rng(), len = rng.range(0.01, 0.07), inset = rng.range(0.001, 0.007) * w;
+    ctx.globalAlpha = rng.range(0.08, 0.3); ctx.lineWidth = w * rng.range(0.002, 0.006);
+    ctx.beginPath();
+    if (e < 2) { const yy = e ? h - inset : inset; ctx.moveTo(a * w, yy); ctx.lineTo((a + len) * w, yy); }
+    else { const xx = e === 2 ? inset : w - inset; ctx.moveTo(xx, a * h); ctx.lineTo(xx, (a + len) * h); }
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffffff';
+  for (const [cx, cy] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+    ctx.globalAlpha = rng.range(0.1, 0.32);
+    ctx.beginPath(); ctx.arc(cx, cy, w * rng.range(0.015, 0.035), 0, 6.283); ctx.fill();
+  }
+  ctx.globalAlpha = 0.06; ctx.lineWidth = w * 0.004;
+  const cy = h * rng.range(0.25, 0.75);
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy + h * rng.range(-0.04, 0.04)); ctx.stroke();
+  ctx.restore();
 }

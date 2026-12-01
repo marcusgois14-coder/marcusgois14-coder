@@ -72,7 +72,10 @@ export function createScroll({ track, stage, showcase, veil, stops, states }) {
   const worldVisible = () => track.getBoundingClientRect().bottom > 0;
   const showcaseVisible = () => { const r = showcase.getBoundingClientRect(); return r.top < window.innerHeight && r.bottom > 0; };
 
+  /** Jump straight to rail position v (stop units). */
+  function seek(v) { cancel(); measure(); jump(top + clamp(v, 0, last) * seg); }
+
   measure();
   u = target;
-  return { update, go, measure, stateName, showcaseProgress, worldVisible, showcaseVisible, get u() { return u; }, last };
+  return { update, go, seek, measure, stateName, showcaseProgress, worldVisible, showcaseVisible, get u() { return u; }, last };
 }

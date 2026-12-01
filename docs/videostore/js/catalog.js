@@ -6,7 +6,8 @@
 //                   { id, index, section, title, year, runtime ("1:47"), genres [..], director,
 //                     cast [3], tagline, synopsis, code ("8FF-0GZ"), rented ("19 JUL 1998"),
 //                     letter (shelving initial, articles ignored),
-//                     art: { layout, palette: [bg, bg2, accent, title, ink] } }
+//                     crew [2], age ("12+"),
+//                     art: { layout, motif, sticker, palette: [bg, bg2, accent, title, ink] } }
 //   filmsOf(id)     films of one section
 //   sectionById(id)
 // coverart.js reads only `title`, `director`, `cast`, `year`, `tagline`, `synopsis`, `genres`,
@@ -123,10 +124,34 @@ const ROWS = [
   ['thriller', "The Seventh Floor Isn't There", 1995, 106, 'THRILLER · PARANOIA', 'The elevator skips it. The stairs don’t.', 'A night-shift courier keeps being handed packages addressed to a level her building swears was never built.', 'grid', ['#101418', '#2c7a4b', '#e2e23b', '#f4f4ee', '#06080a']],
 ];
 
+// Art direction: which key-art layout (and motif) each title gets. Titles not listed keep the layout
+// from their row above. Layouts live in layouts-a/b/c.js.
+const ART = {
+  'Desert Glasshouse': 'blinds', 'High Tide Heist': 'heads:3', 'Parole Summer': 'polaroids', 'Sidecar West': 'profile',
+  "Saturday's Robot": 'critter:robot', 'Algorithm & Blues': 'bigtype', 'Exact Change Only': 'road', 'Rink Rats Forever': 'buddy',
+  'Otters in Orbit': 'cosmos', "Pickle and the Wizard's Sock": 'critter:dog', 'Turbo Tortoise': 'critter:frog',
+  'Admiral Noodle and the Soup Fleet': 'bigtype', 'Zip, Zap & Zucchini': 'polaroids', "Grandma's Jetpack": 'cosmos:rocket',
+  'Captain Waffle': 'critter:bear',
+  'Assistant to the Best Man': 'buddy', 'Cubicle Safari': 'bigtype', 'Double Coupon Day': 'heads:3', 'Food Court Royale': 'blast',
+  'My Dentist the Spy': 'heads:2', "Honk If You're Married": 'road', 'The Leaf Blower Incident': 'polaroids',
+  'Bullet Tax': 'heads:1', 'Concrete Falcon': 'blast', 'Detonation Avenue': 'road', 'Fury Clearance': 'buddy',
+  'Steel Monsoon': 'heads:2', 'Zero Hour Ferry': 'bigtype', 'Red Harbor Protocol': 'blinds',
+  'Basement Choir': 'door', 'The Crawling Hour': 'hand', "Don't Feed the Attic": 'eye', 'Grave Shift at Pump 9': 'road',
+  "The Babysitter's Answering Machine": 'blinds', 'Mildew': 'hand', 'Harvest of Teeth': 'critter:cat',
+  'Colony Zero-Nine': 'cosmos', 'The Europa Mixtape': 'heads:2', 'Ghost Orbit': 'eye', 'The Photocopy Dimension': 'bigtype',
+  'Tomorrow Was Cancelled': 'door', 'The Quantum Laundromat': 'blast', 'Zenith Minus One': 'cosmos:rocket',
+  'A Field of Small Fires': 'profile', 'Ferrymen of March': 'heads:2', 'Letters from a Closed Hotel': 'door',
+  'Nine Winters in Omaha': 'road', 'Rounding Down': 'blinds', "Bridges We Didn't Burn": 'polaroids', 'Half a Piano': 'bigtype',
+  'Alibi for a Stranger': 'blinds', 'Dead Air at 3 A.M.': 'eye', 'Knife in the Rolodex': 'bigtype', 'The Reykjavik Ledger': 'heads:2',
+  'Zero Visibility Blues': 'road', 'Fingerprints in the Frost': 'profile', "The Seventh Floor Isn't There": 'door',
+};
+
 const FIRST = ['Dex', 'Marla', 'Bruno', 'Tansy', 'Rocco', 'Odette', 'Chip', 'Ludo', 'Minka', 'Vance', 'Perla', 'Gus', 'Zadie', 'Orsino', 'Fenna', 'Rex', 'Lottie', 'Hank', 'Inez', 'Barnaby', 'Coral', 'Duke', 'Wilma', 'Sly', 'Petra', 'Monty', 'Juno', 'Ace', 'Nell', 'Biff', 'Darla', 'Otis'];
 const LAST = ['Quillfeather', 'Vandersnoot', 'Brickwater', 'Thunderbuck', 'Marmalane', 'Sprocketti', 'Okonblitz', 'McRibbon', 'Tumblewick', 'Granitski', 'Voltanen', 'Picklesworth', 'Falkenrath', 'Moonvale', 'Dashfield', 'Crumbleton', 'Zamboro', 'Featherlight', 'Hexworth', 'Lamplighter', 'Rocketson', 'Velour', 'Pemberfax', 'Winterpane', 'Gravelle', 'Bombardo', 'Snarewell', 'Kettlebaum', 'Oddfellow-Chase', 'Stormcellar'];
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const CODE = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+// The shop's own age guide, printed in a box on every sleeve.
+const AGE = { new: ['12+', '16+'], family: ['ALL', '6+'], comedy: ['12+', '8+'], action: ['16+'], horror: ['18+', '16+'], scifi: ['12+', '8+'], drama: ['12+', '16+'], thriller: ['16+'] };
 
 function buildFilms() {
   const rng = makeRng(19960704);
@@ -161,10 +186,18 @@ function buildFilms() {
   const sortKey = (t) => t.replace(/^(The|A|An) /i, '').toUpperCase();
   const order = SECTIONS.map((s) => s.id);
   films.sort((a, b) => order.indexOf(a.section) - order.indexOf(b.section) || sortKey(a.title).localeCompare(sortKey(b.title)));
+  const counter = makeRng(8675309);
   films.forEach((f, i) => {
     f.index = i;
     f.id = f.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     f.letter = sortKey(f.title)[0];
+    f.crew = [person(), person()];
+    f.age = AGE[f.section][i % AGE[f.section].length];
+    // what the staff stuck on the box: 'pick' (staff pick), 'two' (2-night rental), 'rewind', or nothing
+    const [layout, motif] = (ART[f.title] || f.art.layout).split(':');
+    f.art.layout = layout; f.art.motif = motif;
+    const roll = counter();
+    f.art.sticker = roll < 0.15 ? 'pick' : roll < 0.27 ? 'two' : roll < 0.37 ? 'rewind' : null;
   });
   return films;
 }

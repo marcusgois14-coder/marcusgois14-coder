@@ -11,14 +11,14 @@ export class Interaction {
     this.ray = new THREE.Raycaster();
     this.ndc = new THREE.Vector2();
     this.pointer = { x: 0, y: 0, over: false, dirty: false, type: 'mouse' };
-    this.down = null;         // { id, x, y, lastX, lastY, moved, vy, time }
+    this.down = null;         // { id, x, y, lastX, lastY, moved, axis, vy, time }
     this.anchor = new THREE.Vector3();
     this.width = 1; this.height = 1;       // viewport size in CSS px, refreshed every frame
 
     canvas.addEventListener('pointerdown', (e) => this.onDown(e));
     canvas.addEventListener('pointermove', (e) => this.onMove(e));
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
-    canvas.addEventListener('pointercancel', () => { this.down = null; this.inspect.release(); });
+    canvas.addEventListener('pointercancel', () => { this.down = null; this.inspect.release(true); });
     canvas.addEventListener('pointerleave', () => { this.pointer.over = false; this.pointer.dirty = true; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
@@ -54,10 +54,12 @@ export class Interaction {
     if (d && d.id === e.pointerId) {
       const dx = e.clientX - d.lastX, dy = e.clientY - d.lastY, now = performance.now();
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_SLOP) d.moved = true;
-      if (this.inspect.active) { if (d.moved) this.inspect.rotate(dx, dy); }
+      if (this.inspect.active) { if (d.moved) this.inspect.rotate(dx, dy, (now - d.time) / 1000); }
       else if (e.pointerType !== 'mouse' && d.moved) {
-        this.walk.drag(dx, dy);
-        d.vy = dy / Math.max(1, now - d.time) * 1000;
+        // one gesture does one thing: a mostly vertical drag walks, a mostly horizontal one turns
+        if (!d.axis) d.axis = Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y) ? 'x' : 'y';
+        if (d.axis === 'x') this.walk.drag(dx, 0); else this.walk.drag(0, dy);
+        d.vy = d.axis === 'y' ? dy / Math.max(1, now - d.time) * 1000 : 0;
         this.hud.hideHint();
         if (this.tapes.hover >= 0) this.tapes.setHover(-1);
       }
@@ -73,7 +75,7 @@ export class Interaction {
     if (!d || d.id !== e.pointerId) return;
     this.down = null;
     this.canvas.classList.remove('is-grabbing');
-    this.inspect.release();
+    this.inspect.release(performance.now() - d.time > 110);
     if (d.moved) {
       if (!this.inspect.active && e.pointerType !== 'mouse' && performance.now() - d.time < 60) this.walk.fling(d.vy);
       return;
@@ -113,6 +115,6 @@ export class Interaction {
     this.canvas.classList.toggle('is-grab', this.inspect.active);
     if (h < 0) { this.hud.setLabel(-1); return; }
     this.tapes.anchor(h, this.anchor).project(this.camera);
-    this.hud.setLabel(this.tapes.slots[h].film, (this.anchor.x * 0.5 + 0.5) * width, (-this.anchor.y * 0.5 + 0.5) * height);
+    this.hud.setLabel(this.tapes.slots[h].film, (this.anchor.x * 0.5 + 0.5) * width, (-this.anchor.y * 0.5 + 0.5) * height, width);
   }
 }
