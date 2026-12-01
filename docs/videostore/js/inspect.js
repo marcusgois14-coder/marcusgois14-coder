@@ -20,15 +20,17 @@ export class Inspect {
     this.camera = camera; this.tapes = tapes; this.panel = panel;
     this.scene = new THREE.Scene();
     // The lights ride with the camera so the box is lit the same way whichever shelf the viewer faces:
-    // warm key from the upper left, a close point light for a sheen that slides over the laminate,
-    // and a cool rim from behind that catches the spine and the trim as the box turns.
+    // a warm key from the upper left, a soft fill from the right so a cover turned away from the key
+    // keeps its colours, a close point light for a sheen that slides over the laminate, and a pale
+    // rim from behind that catches the spine and the trim as the box turns.
     this.rig = new THREE.Group();
     this.scene.add(this.rig);
     const aim = new THREE.Object3D(); aim.position.set(0, 0, -0.4);
     const key = new THREE.DirectionalLight(0xfff1dc, 1.5); key.position.set(-0.45, 0.6, 0.5); key.target = aim;
-    const rim = new THREE.DirectionalLight(0x9fc8ff, 1.5); rim.position.set(0.8, 0.25, -1.3); rim.target = aim;
+    const fill = new THREE.DirectionalLight(0xfff6ea, 0.6); fill.position.set(0.75, 0.1, 0.4); fill.target = aim;
+    const rim = new THREE.DirectionalLight(0xd4e2ff, 0.75); rim.position.set(0.8, 0.25, -1.3); rim.target = aim;
     const sheen = new THREE.PointLight(0xffffff, 0.09, 3, 2); sheen.position.set(-0.16, 0.2, -0.06);
-    this.rig.add(aim, key, rim, sheen, new THREE.HemisphereLight(0xe6ecff, 0x2a2420, 0.95));
+    this.rig.add(aim, key, fill, rim, sheen, new THREE.HemisphereLight(0xffffff, 0x5a544e, 1.05));
     this.key = key;
 
     const sheet = (w, h) => { const [c, ctx] = makeCanvas(w, h); return { c, ctx, tex: canvasTexture(c, { aniso }) }; };
@@ -38,7 +40,7 @@ export class Inspect {
     const spineMat = mat(this.spine, 0.42);
     // BoxGeometry material order: +x, -x (both long edges carry the spine art), +y, -y, +z (front), -z (back)
     this.mesh = new THREE.Mesh(new THREE.BoxGeometry(TW, TH, TD),
-      [spineMat, spineMat, mat(this.top, 0.6), mat(this.bottom, 0.7), mat(this.front, 0.36), mat(this.back, 0.4)]);
+      [spineMat, spineMat, mat(this.top, 0.6), mat(this.bottom, 0.7), mat(this.front, 0.4), mat(this.back, 0.5)]);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
 

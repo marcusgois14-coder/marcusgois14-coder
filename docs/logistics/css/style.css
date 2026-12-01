@@ -270,27 +270,27 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   :root { --hdr: 50px; --edge: 14px; --edge-r: 14px; }
-  .hdr { padding-left: calc(14px + var(--sal)); padding-right: calc(8px + var(--sar)); gap: 12px; }
+  .hdr { padding-left: calc(14px + var(--sal)); padding-right: calc(4px + var(--sar)); gap: 12px; }
   .hdr__nav, .hdr__icon, .hdr__lang, .hdr__track { display: none; }
   .hub--compact { display: inline; font-size: 12px; }
   .hdr__right { gap: 10px; }
   .hdr__cta { height: 34px; padding: 0 13px; font-size: 12px; }
-  .hdr__menu { display: grid; }
+  .hdr__menu { display: grid; width: 44px; height: 44px; }
 
   .card { left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); width: auto; bottom: calc(64px + var(--sab)); padding: 15px 16px 16px; }
   .card h1 { font-size: 22px; padding-right: 44px; }
-  .card p { margin-top: 9px; font-size: 11.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .card p { margin-top: 9px; font-size: 12px; line-height: 1.5; color: #737982; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .card__cta { margin-top: 13px; }
-  .pill { height: 30px; padding: 0 14px; font-size: 11.5px; }
+  .card .pill { height: 30px; padding: 0 14px; font-size: 11.5px; }
   .progress { bottom: calc(54px + var(--sab)); width: auto; right: calc(14px + var(--sar)); }
-  .tabs { left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); gap: 6px; justify-content: space-between; }
+  .tabs { left: calc(14px + var(--sal)); right: calc(14px + var(--sar)); bottom: calc(14px + var(--sab)); gap: 4px; justify-content: space-between; }
   .tab { height: 32px; }
-  .tab__n { padding: 0 2px 0 7px; font-size: 10px; }
+  .tab__n { padding: 0 1px 0 6px; font-size: 11px; }
   .tab__ic { width: 32px; height: 32px; font-size: 16px; }
-  .tab.is-active .tab__label { max-width: 84px; padding: 0 9px 0 7px; font-size: 10.5px; }
+  .tab.is-active .tab__label { max-width: 96px; padding: 0 8px 0 6px; font-size: 11px; }
   .dock { bottom: auto; top: calc(var(--hdr) + var(--sat) + 14px); right: calc(12px + var(--sar)); }
   .all { display: none; }
-  .hs__pop { width: 156px; }
+  .hs__pop { width: 164px; font-size: 12px; }
 
   .showcase { grid-template-columns: 1fr; padding: calc(var(--hdr) + 18px) 0 40px; align-content: start; }
   .showcase__view { order: -1; min-height: 0; height: 42vh; }
@@ -302,7 +302,6 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 
 @media (max-width: 380px) {
   .tab__n { display: none; }
-  .tab.is-active .tab__label { max-width: 78px; }
 }
 
 /* short landscape phones: shrink the card so the scene stays visible */
