@@ -100,16 +100,32 @@ export function createStates({ vp, tower, picker, plan, rooms, ui, flights, twee
     } finally {
       busy = false;
       body.classList.remove('is-busy');
+      if (rushed) {
+        rushed = false;
+        tweens.skip = instants > 0;
+      }
     }
+  }
+
+  // The screen changed size mid-flight: the flight was planned for the old one, so land it now.
+  function rush() {
+    if (!busy) return;
+    rushed = true;
+    tweens.skip = true;
+    tweens.finish();
   }
 
   function go(name, opts = {}) {
     if (opts.instant) {
+      instants++;
       tweens.skip = true;
       tweens.finish();
     }
     chain = chain.then(() => {
-      if (opts.instant) tweens.skip = false;
+      if (opts.instant) {
+        instants--;
+        tweens.skip = instants > 0;
+      }
       return transition(name, opts);
     });
     const result = chain;
@@ -120,6 +136,7 @@ export function createStates({ vp, tower, picker, plan, rooms, ui, flights, twee
   return {
     go,
     land,
+    rush,
     get state() {
       return state;
     },
