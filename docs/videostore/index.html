@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Late Fee Video — walk the aisle</title>
+<meta name="description" content="A first-person stroll down the aisle of a 1990s video-rental store. Scroll to walk, pull a tape off the shelf.">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23111'/%3E%3Crect x='4' y='8' width='24' height='16' rx='2' fill='%23e6c21f'/%3E%3Ccircle cx='11' cy='16' r='4' fill='%23111'/%3E%3Ccircle cx='21' cy='16' r='4' fill='%23111'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bowlby+One&family=Bungee&family=Chewy&family=Creepster&family=Orbitron:wght@800&family=Permanent+Marker&family=Playfair+Display:ital,wght@0,800;1,800&family=Racing+Sans+One&family=VT323&display=swap">
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="view" aria-label="First-person view down the aisle of a video-rental store"></canvas>
+
+  <div id="hud" aria-live="off">
+    <div class="osd osd-tl">
+      <div class="osd-line osd-play">PLAY <svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0 10 5 1 10z"/></svg></div>
+      <div class="osd-line crumb">
+        <button id="prevSection" class="crumb-btn" type="button" aria-label="Previous section"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M9 0 0 5 9 10z"/></svg></button>
+        <span id="crumbLeft">NEW RELEASES · A–C</span>
+        <span id="crumbRight">FAMILY</span>
+        <button id="nextSection" class="crumb-btn" type="button" aria-label="Next section"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0 10 5 1 10z"/></svg></button>
+      </div>
+    </div>
+    <div class="osd osd-tr"><span id="counter">SP 0:00:00</span></div>
+    <div id="hint" class="osd-hint"></div>
+    <div id="tapeLabel" class="tape-label" hidden><b></b><i></i></div>
+
+    <aside id="panel" class="panel" hidden aria-label="Tape information">
+      <div class="panel-code" id="pCode">TAPE INFO · 000-000</div>
+      <h1 class="panel-title" id="pTitle">TITLE</h1>
+      <div class="panel-rented" id="pRented">LAST RENTED 01 JAN 1999</div>
+      <div class="panel-rule"></div>
+      <dl class="panel-rows">
+        <dt>YEAR</dt><dd id="pYear"></dd>
+        <dt>GENRE</dt><dd id="pGenre"></dd>
+        <dt>DIR.</dt><dd id="pDir"></dd>
+        <dt>CAST</dt><dd id="pCast"></dd>
+      </dl>
+      <p class="panel-tag" id="pTag"></p>
+      <button id="putBack" class="panel-back" type="button"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M9 0 0 5 9 10z"/></svg> PUT BACK</button>
+    </aside>
+
+    <a id="hub" class="hub" href="../index.html">← All sites</a>
+  </div>
+
+  <div id="fade" aria-hidden="true"></div>
+
+  <div id="veil" role="status">
+    <div class="veil-box">
+      <div class="veil-brand">LATE FEE<br>VIDEO</div>
+      <div class="veil-sub">BE KIND · REWIND</div>
+      <div class="veil-bar"><i id="veilBar"></i></div>
+      <div class="veil-msg" id="veilMsg">INSERTING TAPE…</div>
+    </div>
+  </div>
+</div>
+<noscript><p class="noscript">Late Fee Video needs JavaScript and WebGL to open its doors.</p></noscript>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
