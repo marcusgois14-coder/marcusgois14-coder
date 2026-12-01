@@ -51,7 +51,7 @@ button {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: rgb(3, 13, 29);
+  background: rgb(14, 26, 45);
   touch-action: none;
   outline: none;
   contain: strict;
@@ -147,7 +147,7 @@ body:not([data-state="tower"]) .water__sheen {
 .navy {
   position: absolute;
   inset: 0;
-  background: rgb(3, 13, 29);
+  background: rgb(14, 26, 45);
   visibility: hidden;
 }
 .navy__glow {
@@ -155,7 +155,7 @@ body:not([data-state="tower"]) .water__sheen {
   left: 0;
   top: 0;
   transform-origin: 0 0;
-  background: radial-gradient(1400px 1060px at 50% 50%, rgb(52, 80, 117) 0%, rgb(50, 77, 112) 45%, rgb(42, 67, 100) 60%, rgb(14, 31, 57) 80%, rgb(8, 21, 41) 100%, rgb(4, 15, 32) 125%, rgb(3, 13, 29) 160%);
+  background: radial-gradient(1400px 900px at 50% 50%, rgb(78, 104, 144) 0%, rgb(68, 94, 132) 55%, rgb(44, 66, 100) 70%, rgb(28, 46, 72) 87%, rgb(21, 36, 59) 94%, rgb(16, 29, 50) 100%, rgb(14, 26, 45) 125%, rgb(14, 26, 45) 160%);
 }
 
 .slice canvas {

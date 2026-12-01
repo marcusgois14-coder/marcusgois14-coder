@@ -6,7 +6,7 @@ import { Glide, clamp, damp, layer, px } from './util.js';
 
 const PERSPECTIVE = 1600;
 // radial glow fitted to plan.jpg's own background (image px); the element spans k radii each way
-const GLOW = { cx: 1390, cy: 790, rx: 1400, ry: 1060, k: 1.6 };
+const GLOW = { cx: 1400, cy: 780, rx: 1400, ry: 900, k: 1.6 };
 const W2 = PLAN.w / 2;
 const H2 = PLAN.h / 2;
 

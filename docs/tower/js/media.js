@@ -43,13 +43,13 @@ export const PLAN = {
   src: './img/plan.jpg',
   w: 2720,
   h: 1536,
-  model: { x0: 29, y0: 152, x1: 2664, y1: 1360 },
+  model: { x0: 50, y0: 119, x1: 2679, y1: 1379 },
 };
 
 export const ROOMS = [
-  { id: 'living', label: 'Living & Kitchen', short: 'Living', src: './img/living.jpg', w: 2720, h: 1536, focus: 0.52, at: [0.455, 0.4] },
-  { id: 'bedroom', label: 'Primary Bedroom', short: 'Bedroom', src: './img/bedroom.jpg', w: 1536, h: 864, focus: 0.37, at: [0.155, 0.33] },
-  { id: 'bath', label: 'Primary Bath', short: 'Bath', src: './img/bath.jpg', w: 1536, h: 864, focus: 0.5, at: [0.27, 0.34] },
+  { id: 'living', label: 'Living & Kitchen', short: 'Living', src: './img/living.jpg', w: 2720, h: 1536, focus: 0.5, at: [0.41, 0.44] },
+  { id: 'bedroom', label: 'Primary Bedroom', short: 'Bedroom', src: './img/bedroom.jpg', w: 1536, h: 864, focus: 0.38, at: [0.146, 0.3] },
+  { id: 'bath', label: 'Primary Bath', short: 'Bath', src: './img/bath.jpg', w: 1536, h: 864, focus: 0.52, at: [0.268, 0.255] },
 ];
 
 const jobs = new WeakMap();
