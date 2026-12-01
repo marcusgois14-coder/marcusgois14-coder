@@ -2,6 +2,8 @@
 // turns slowly by itself and can be dragged around; the info panel is filled from the catalogue.
 
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CFG } from './config.js';
 import { FILMS } from './catalog.js';
 import { drawFront, drawSpine, drawBack, drawEnd, trimColor, scuff } from './coverart.js';
@@ -16,7 +18,7 @@ const _target = new THREE.Vector3(), _tq = new THREE.Quaternion(), _dq = new THR
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 
 export class Inspect {
-  constructor({ camera, tapes, aniso, panel }) {
+  constructor({ renderer, camera, tapes, aniso, panel }) {
     this.camera = camera; this.tapes = tapes; this.panel = panel;
     this.scene = new THREE.Scene();
     // The lights ride with the camera so the box is lit the same way whichever shelf the viewer faces:
@@ -30,17 +32,25 @@ export class Inspect {
     const fill = new THREE.DirectionalLight(0xfff6ea, 0.6); fill.position.set(0.75, 0.1, 0.4); fill.target = aim;
     const rim = new THREE.DirectionalLight(0xd4e2ff, 0.75); rim.position.set(0.8, 0.25, -1.3); rim.target = aim;
     const sheen = new THREE.PointLight(0xffffff, 0.09, 3, 2); sheen.position.set(-0.16, 0.2, -0.06);
-    this.rig.add(aim, key, fill, rim, sheen, new THREE.HemisphereLight(0xffffff, 0x5a544e, 1.05));
+    this.rig.add(aim, key, fill, rim, sheen, new THREE.HemisphereLight(0xffffff, 0x5a544e, 0.75));
     this.key = key;
+    // a soft studio room for the laminate to reflect, so the sheen slides across the box as it turns
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
 
     const sheet = (w, h) => { const [c, ctx] = makeCanvas(w, h); return { c, ctx, tex: canvasTexture(c, { aniso }) }; };
     this.front = sheet(FACE_W, FACE_H); this.back = sheet(FACE_W, FACE_H); this.spine = sheet(SPINE_W, FACE_H);
     this.top = sheet(END_W, END_H); this.bottom = sheet(END_W, END_H);
-    const mat = (s, rough) => new THREE.MeshStandardMaterial({ map: s.tex, roughness: rough, metalness: 0 });
-    const spineMat = mat(this.spine, 0.42);
-    // BoxGeometry material order: +x, -x (both long edges carry the spine art), +y, -y, +z (front), -z (back)
-    this.mesh = new THREE.Mesh(new THREE.BoxGeometry(TW, TH, TD),
-      [spineMat, spineMat, mat(this.top, 0.6), mat(this.bottom, 0.7), mat(this.front, 0.4), mat(this.back, 0.5)]);
+    // printed card under a thin glossy laminate: a matte base with a clear coat that picks up the room
+    const mat = (s, coat) => new THREE.MeshPhysicalMaterial({
+      map: s.tex, roughness: 0.7, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.24, envMapIntensity: 0.38,
+    });
+    const spineMat = mat(this.spine, 0.7);
+    // box material order: +x, -x (both long edges carry the spine art), +y, -y, +z (front), -z (back);
+    // the slightly rounded edges catch the rim light as the box turns
+    const geo = new RoundedBoxGeometry(TW, TH, TD, 2, 0.0026);
+    this.mesh = new THREE.Mesh(geo, [spineMat, spineMat, mat(this.top, 0.3), mat(this.bottom, 0.2), mat(this.front, 0.8), mat(this.back, 0.6)]);
     this.mesh.visible = false;
     this.scene.add(this.mesh);
 
@@ -92,10 +102,11 @@ export class Inspect {
     const cam = this.camera, host = this.panel.offsetParent;
     if (!host || !this.active) return;
     const W = host.clientWidth, H = host.clientHeight;
-    let cx = W * 0.435, cy = H * 0.5, px = H * 0.5;
+    let cx = W * 0.44, cy = H * 0.5, px = Math.min(H * 0.66, W * 0.62);
     if (W / H < 0.9) {
-      const top = H * 0.1, bottom = this.panel.getBoundingClientRect().top - host.getBoundingClientRect().top - H * 0.02;
-      cx = W / 2; cy = (top + bottom) / 2; px = Math.min((bottom - top) * 0.86, W * 0.8);
+      const hostTop = host.getBoundingClientRect().top, osd = document.querySelector('.osd-tl').getBoundingClientRect().bottom - hostTop;
+      const top = Math.max(H * 0.1, osd + H * 0.025), bottom = this.panel.getBoundingClientRect().top - hostTop - H * 0.02;
+      cx = W / 2; cy = (top + bottom) / 2; px = Math.min((bottom - top) * 0.9, W * 1.25);
     }
     const halfH = Math.tan(cam.fov * Math.PI / 360), d = (TH * H) / (2 * halfH * px);
     this.rest.set((cx / W * 2 - 1) * halfH * cam.aspect * d, (1 - cy / H * 2) * halfH * d, -d);

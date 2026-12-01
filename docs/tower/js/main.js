@@ -1,187 +1,193 @@
-// The Marlowe - boot, input routing, render graph and the window.__site test hook.
-import * as THREE from 'three';
-import { createStage } from './stage.js';
-import { createSkyline } from './skyline.js';
-import { createApartment } from './apartment.js';
-import { createExplore } from './explore.js';
+// Gois Residence - boot, input routing, frame loop and the window.__site test hook.
+import { FACADE, PLAN, ROOMS, HERO_LAND, HERO_PORT, load } from './media.js';
+import { Tweens, startLoop } from './util.js';
+import { createViewport } from './viewport.js';
+import { createTower } from './tower.js';
+import { createPicker } from './picker.js';
+import { createLights } from './lights.js';
+import { createPlan } from './plan.js';
+import { createRooms } from './rooms.js';
+import { createFlights } from './flights.js';
 import { createUI } from './ui.js';
 import { createStates, STATES } from './states.js';
-import { createBackdrop, createMotionBlur } from './passes.js';
-import { Tweens } from './util.js';
 
-const canvas = document.getElementById('stage');
-const stage = createStage(canvas);
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = () => reducedQuery.matches;
 
-if (!stage) {
-  document.getElementById('nogl').hidden = false;
-  document.body.classList.remove('is-loading');
-  window.__site = { ready: false, state: 'unsupported', states: STATES, go: () => Promise.resolve(), stats: () => ({ calls: 0, triangles: 0 }) };
-} else {
-  boot();
-}
+const vp = createViewport();
+const tweens = new Tweens();
+let states = null;
+const go = (name, opts) => states.go(name, opts);
 
-async function boot() {
-  // canvas-drawn textures and tooltip metrics need the web fonts (or their fallbacks) settled
-  await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2500))]);
+const tower = createTower({ vp, reduced });
+const picker = createPicker({ tower, vp, onEnter: (floor) => go('floorplan', { floor }) });
+const lights = createLights();
+const plan = createPlan({ vp, tweens, onRoom: (room) => go('interior', { room }) });
+const rooms = createRooms({ vp, tweens });
+const flights = createFlights({ vp, tweens, tower, plan, rooms, lights });
+const ui = createUI({
+  onRoom: (room) => go('interior', { room }),
+  onBackTower: () => go('tower'),
+  onBackPlan: () => go('floorplan'),
+});
 
-  const { renderer, size, coarse } = stage;
-  const tweens = new Tweens();
-  const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let frameWaiters = [];
+const nextFrame = () => new Promise((resolve) => frameWaiters.push(resolve));
+states = createStates({ vp, tower, picker, plan, rooms, ui, flights, tweens, nextFrame, reduced });
 
-  // what the frame is made of; the state machine drives these
-  const view = {
-    skyline: true,
-    apartment: false,
-    backdrop: 0, // navy backdrop opacity over the skyline
-    blur: 0, // vertical motion blur of the skyline (fraction of viewport height)
-    clip: new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e6),
-  };
-  const clipList = [view.clip];
-  const noClip = [];
+$('hintText').textContent = matchMedia('(pointer: coarse)').matches ? 'Tap a floor to explore' : 'Hover a floor to explore';
 
-  const skyline = createSkyline();
-  const apartment = createApartment({ envMap: stage.envMap, coarse, tweens });
-  const backdrop = createBackdrop();
-  const blur = createMotionBlur();
+let markReady;
+const booted = new Promise((resolve) => (markReady = resolve));
+const site = {
+  ready: false,
+  states: STATES,
+  get state() {
+    return states.state;
+  },
+  go: (name, opts) => booted.then(() => states.go(name, opts)),
+  stats: () => ({ calls: 0, triangles: 0 }),
+};
+window.__site = site;
 
-  let frameWaiters = [];
-  const nextFrame = () => new Promise((resolve) => frameWaiters.push(resolve));
+// --- input: one pointer stream for mouse, pen and touch --------------------------------------
+const press = { id: -1, x: 0, y: 0, lx: 0, ly: 0, moved: 0, captured: false };
+const live = (name) => states.state === name && !states.busy;
 
-  let states = null;
-  const ui = createUI({
-    rooms: apartment.rooms,
-    coarse,
-    onRoom: (id) => states.go('interior', { room: id }),
-    onBackTower: () => states.go('tower'),
-    onBackPlan: () => states.go('floorplan'),
-  });
-  const explore = createExplore({
-    skyline,
-    size,
-    coarse,
-    onEnter: (floor) => states.go('floorplan', { floor }),
-  });
-  states = createStates({
-    skyline,
-    apartment,
-    explore,
-    ui,
-    tweens,
-    view,
-    nextFrame,
-    reduced: () => reducedQuery.matches,
-  });
+stage.addEventListener('pointerdown', (e) => {
+  if (press.id !== -1 || !e.isPrimary || e.button > 0) return;
+  Object.assign(press, { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: 0, captured: false });
+  if (live('tower')) picker.press(e);
+  else if (live('floorplan')) plan.grab();
+  else if (live('interior')) rooms.grab();
+});
 
-  // how much of the viewport the floor-plan panel covers (side card or bottom sheet)
-  const panel = document.getElementById('panel');
-  const inset = { right: 0, bottom: 0 };
-  stage.onResize((s) => {
-    const sheet = panel.offsetWidth > s.w * 0.7;
-    inset.right = sheet ? 0 : (panel.offsetWidth / s.w) * 0.55;
-    inset.bottom = sheet ? panel.offsetHeight / s.h : 0;
-    skyline.resize(s.aspect, s.h);
-    apartment.resize(s.aspect, inset);
-    states.refit();
-  });
-
-  // --- input -----------------------------------------------------------------------------------
-  const press = { id: -1, x: 0, y: 0, lastX: 0, lastY: 0, moved: 0 };
-  const track = (e) => {
-    const nx = (e.clientX / size.w) * 2 - 1;
-    const ny = (e.clientY / size.h) * 2 - 1;
-    skyline.pointer(nx, ny);
-    apartment.pointer(nx, ny);
-  };
-  canvas.addEventListener('pointerdown', (e) => {
-    if (press.id !== -1) return;
-    press.id = e.pointerId;
-    press.x = press.lastX = e.clientX;
-    press.y = press.lastY = e.clientY;
-    press.moved = 0;
-    canvas.setPointerCapture(e.pointerId);
-    ui.closeHotspots();
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    track(e);
-    if (e.pointerId === press.id) {
-      const dx = e.clientX - press.lastX;
-      const dy = e.clientY - press.lastY;
-      press.lastX = e.clientX;
-      press.lastY = e.clientY;
-      press.moved = Math.max(press.moved, Math.hypot(e.clientX - press.x, e.clientY - press.y));
-      if (states.state !== 'tower' && !states.busy) apartment.drag(dx / size.w, dy / size.h);
-    }
-    if (states.state === 'tower') explore.hover(e);
-  });
-  const release = (e) => {
-    if (e.pointerId !== press.id) return;
-    press.id = -1;
-    if (e.type === 'pointerup' && press.moved < 9 && states.state === 'tower') explore.tap(e);
-  };
-  canvas.addEventListener('pointerup', release);
-  canvas.addEventListener('pointercancel', release);
-  canvas.addEventListener('pointerleave', (e) => explore.leave(e));
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  // --- frame -----------------------------------------------------------------------------------
-  function render() {
-    renderer.info.reset();
-    renderer.clear();
-    if (view.skyline) {
-      renderer.toneMapping = THREE.NoToneMapping;
-      if (view.blur > 0.003) blur.render(renderer, skyline.scene, skyline.camera, view.blur, size);
-      else renderer.render(skyline.scene, skyline.camera);
-    }
-    if (view.apartment || view.backdrop > 0.003) {
-      renderer.toneMapping = THREE.NoToneMapping;
-      backdrop.render(renderer, view.skyline ? view.backdrop : 1, size.aspect);
-    }
-    if (view.apartment) {
-      renderer.clearDepth();
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.clippingPlanes = clipList;
-      renderer.render(apartment.scene, apartment.camera);
-      renderer.clippingPlanes = noClip;
-    }
+stage.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') {
+    // parallax and tilt follow the mouse, unless motion is reduced
+    const k = reduced() ? 0 : 1;
+    const nx = ((e.clientX / vp.w) * 2 - 1) * k;
+    const ny = ((e.clientY / vp.h) * 2 - 1) * k;
+    tower.pointer(nx, ny);
+    plan.pointer(nx, ny);
+    rooms.pointer(nx, ny);
+    if (live('tower')) picker.hover(e);
   }
+  if (e.pointerId !== press.id) return;
+  const dx = e.clientX - press.lx;
+  const dy = e.clientY - press.ly;
+  press.lx = e.clientX;
+  press.ly = e.clientY;
+  press.moved = Math.max(press.moved, Math.hypot(e.clientX - press.x, e.clientY - press.y));
+  if (states.busy) return;
+  let dragging = false;
+  if (states.state === 'tower') dragging = picker.drag(e, press.moved);
+  else if (press.moved > 6) {
+    dragging = true;
+    if (states.state === 'floorplan') plan.drag(dx);
+    else rooms.drag(dx, dy);
+  }
+  // capture only once it is a drag, so taps still reach hotspots
+  if (dragging && !press.captured) {
+    press.captured = true;
+    stage.setPointerCapture(e.pointerId);
+  }
+});
 
-  const site = {
-    ready: false,
-    states: STATES,
-    get state() {
-      return states.state;
-    },
-    go: (name, opts) => states.go(name, opts),
-    stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
-  };
-  window.__site = site;
+const release = (e) => {
+  if (e.pointerId !== press.id) return;
+  press.id = -1;
+  plan.release();
+  rooms.release();
+  // the click guard below only concerns the click this release produces
+  if (press.moved >= 8) setTimeout(() => (press.moved = 0), 0);
+  if (e.type !== 'pointerup' || press.moved >= 8 || states.busy) return;
+  if (states.state === 'tower') picker.tap(e);
+  else if (states.state === 'floorplan' && !e.target.closest('.hot')) plan.closeHots();
+};
+stage.addEventListener('pointerup', release);
+stage.addEventListener('pointercancel', release);
+stage.addEventListener('pointerleave', (e) => picker.leave(e));
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+// a drag that ended on a hotspot is not a click
+stage.addEventListener(
+  'click',
+  (e) => {
+    if (press.moved >= 8) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  },
+  true,
+);
 
-  // Warm-up: draw the apartment once behind the loading veil so its shaders and shadow map are
-  // ready, then show the tower. "ready" flips after the first real hero frame has been presented.
-  states.go('floorplan', { instant: true });
-  let frames = 0;
-  stage.start((dt, time) => {
-    tweens.update(dt);
-    if (view.skyline) {
-      skyline.update(dt, time, states.state === 'tower' && !states.busy);
-      explore.update(dt);
-    }
-    if (view.apartment) {
-      apartment.update(dt, time);
-      if (states.state === 'floorplan') ui.placeHotspots(apartment, size);
-    }
-    render();
-
-    frames++;
-    if (frames === 1) states.go('tower', { instant: true });
-    if (frames === 3) {
-      site.ready = true;
-      document.body.classList.remove('is-loading');
-    }
-    if (frameWaiters.length) {
-      const waiters = frameWaiters;
-      frameWaiters = [];
-      for (const resolve of waiters) resolve();
-    }
-  });
+// --- layout ----------------------------------------------------------------------------------
+let relayoutQueued = false;
+function relayout() {
+  relayoutQueued = false;
+  vp.measure();
+  tower.layout();
+  plan.layout();
+  rooms.layout();
+  picker.refresh();
+  if (!states.busy && states.state === 'floorplan') {
+    const p = plan.current();
+    plan.place(p, 1);
+    plan.placeGlow(p, 1);
+  }
+  if (tower.wantsSwitch()) {
+    tower.prepare().then((switched) => {
+      if (switched) picker.clear();
+    }, () => {});
+  }
 }
+const queueRelayout = () => {
+  if (!relayoutQueued) {
+    relayoutQueued = true;
+    requestAnimationFrame(relayout);
+  }
+};
+window.addEventListener('resize', queueRelayout);
+window.addEventListener('orientationchange', queueRelayout);
+if (document.fonts) document.fonts.ready.then(queueRelayout);
+
+// --- frame -----------------------------------------------------------------------------------
+startLoop((dt) => {
+  tweens.update(dt);
+  tower.update(dt, live('tower'));
+  if (live('tower')) picker.update();
+  plan.update(dt, live('floorplan'));
+  rooms.update(dt, live('interior'));
+  if (frameWaiters.length) {
+    const waiters = frameWaiters;
+    frameWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+});
+
+// --- boot: the veil stays until the hero photograph is decoded and painted --------------------
+async function boot() {
+  vp.measure();
+  try {
+    await tower.prepare();
+  } catch (err) {
+    $('veilNote').textContent = 'The tour could not load. Please reload the page.';
+    console.warn(err);
+    return;
+  }
+  await states.land('tower');
+  await nextFrame();
+  await nextFrame();
+  site.ready = true;
+  document.body.classList.remove('is-loading');
+  markReady();
+  // everything else in the background; the facade also yields the lit storey slice
+  load($('facade'), FACADE.src).then((img) => lights.build(img), () => {});
+  load($('planImg'), PLAN.src).catch(() => {});
+  for (const r of ROOMS) rooms.load(r.id).catch(() => {});
+  const other = vp.portrait ? HERO_LAND : HERO_PORT;
+  load($(other === HERO_LAND ? 'heroLand' : 'heroPort'), other.src).catch(() => {});
+}
+boot();

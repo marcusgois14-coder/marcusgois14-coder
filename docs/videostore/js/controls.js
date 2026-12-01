@@ -5,7 +5,7 @@ import { CFG, ZONES } from './config.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const PORTRAIT = { fov: 72, yaw: -18, pitch: -2, side: 0.32, maxYaw: 62 };
+const PORTRAIT = { fov: 68, yaw: -12, pitch: -1, side: 0.24, maxYaw: 62 };
 
 export class Walk {
   constructor(camera) {
@@ -22,8 +22,9 @@ export class Walk {
   }
 
   // Wide lens in landscape. A portrait screen is too narrow to hold both shelf runs, so there the
-  // viewer stands right of centre and looks along the right-hand shelves (half of the landscape
-  // view, with big covers at the near edge) and can turn a long way round to face either side.
+  // viewer stands right of centre and looks along the right-hand shelves, with the far end of the
+  // aisle, its ceiling lights and hanging signs kept in the left fifth of the frame; a drag turns a
+  // long way round to face either side.
   setAspect(aspect) {
     const cam = this.camera, portrait = aspect < 0.85;
     cam.aspect = aspect;
@@ -53,7 +54,7 @@ export class Walk {
   // Mouse: pointer position in [-1, 1] steers the head.
   lookAt(nx, ny) {
     if (this.frozen) return;
-    this.yawT = -nx * this.maxYaw;
+    this.yawT = clamp(this.restYaw - nx * this.maxYaw, -this.maxYaw, this.maxYaw);
     this.pitchT = this.restPitch - ny * this.maxPitch;
   }
 

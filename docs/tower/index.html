@@ -3,28 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Marlowe — Bayfront Residences, Biscayne Bay</title>
-<meta name="description" content="Explore The Marlowe floor by floor: a fictional bayfront residential tower rendered live in your browser.">
+<title>Gois Residence - Biscayne Bay, Miami</title>
+<meta name="description" content="Explore Gois Residence floor by floor: a concept bayfront residential tower on Biscayne Bay, Miami.">
 <meta name="theme-color" content="#0b1838">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b1838'/%3E%3Crect x='5.5' y='5.5' width='21' height='21' fill='none' stroke='%23f4efe6'/%3E%3Ctext x='16' y='21.5' font-family='Georgia,serif' font-size='15' text-anchor='middle' fill='%23f4efe6'%3EM%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b1838'/%3E%3Crect x='5.5' y='5.5' width='21' height='21' fill='none' stroke='%23f4efe6'/%3E%3Ctext x='16' y='21.5' font-family='Georgia,serif' font-size='15' text-anchor='middle' fill='%23f4efe6'%3EG%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./css/style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body class="is-loading" data-state="tower" data-ui="none">
 
-<canvas id="stage" aria-label="Interactive 3D view of The Marlowe tower"></canvas>
+<main class="stage" id="stage" aria-label="Gois Residence on Biscayne Bay at blue hour">
+  <div class="layer hero" id="hero">
+    <div class="hero__runoff" id="runoff"></div>
+    <img class="hero__img" id="heroLand" width="2720" height="1536" alt="Gois Residence tower at blue hour across Biscayne Bay" draggable="false" hidden>
+    <img class="hero__img" id="heroPort" width="1536" height="2720" alt="Gois Residence tower at blue hour across Biscayne Bay" draggable="false" hidden>
+    <div class="water" id="water"><div class="water__sheen"></div></div>
+  </div>
+  <img class="layer facade" id="facade" width="2400" height="1355" alt="" draggable="false">
+  <div class="navy" id="navy"><div class="navy__glow" id="glow"></div></div>
+  <div class="slice-shadow" id="sliceShadow"></div>
+  <div class="layer slice" id="slice">
+    <div class="slice__glow" id="sliceGlow"></div>
+    <canvas id="sliceBase"></canvas>
+    <div class="slice__lit" id="sliceLitWrap"><canvas id="sliceLit"></canvas></div>
+  </div>
+  <div class="layer plan" id="plan">
+    <img class="plan__img" id="planImg" width="2720" height="1536" alt="Cutaway model of the residence: two bedrooms, two baths, living, dining and kitchen" draggable="false">
+    <div class="hotspots" id="hotspots"></div>
+  </div>
+  <img class="layer room" id="room-living" width="2720" height="1536" alt="Living room and kitchen at blue hour" draggable="false">
+  <img class="layer room" id="room-bedroom" width="1536" height="864" alt="Primary bedroom at blue hour" draggable="false">
+  <img class="layer room" id="room-bath" width="1536" height="864" alt="Primary bath at blue hour" draggable="false">
+</main>
 <div class="vignette" aria-hidden="true"></div>
 
+<div class="pick" aria-hidden="true">
+  <div class="pick__band" id="band"></div>
+  <div class="pick__leader" id="leader"></div>
+  <div class="pick__marker" id="marker"></div>
+</div>
+
 <header class="top">
-  <div class="brand">
-    <a class="brand__lockup" href="#" data-inert aria-label="The Marlowe">
-      <span class="brand__mark">M</span>
-      <span class="brand__name">The Marlowe</span>
-    </a>
-    <span class="brand__place">Biscayne Bay · Miami</span>
-    <a class="hub" href="../index.html">← All sites</a>
-  </div>
+  <a class="brand__lockup" href="#" data-inert aria-label="Gois Residence">
+    <span class="brand__mark" aria-hidden="true">G</span>
+    <span class="brand__name">Gois Residence</span>
+  </a>
+  <span class="brand__place">Biscayne Bay · Miami</span>
+  <a class="hub" href="../index.html">← All sites</a>
   <nav class="nav" aria-label="Sections">
     <a href="#" data-inert>Residences</a>
     <a href="#" data-inert>Penthouses</a>
@@ -35,23 +60,19 @@
 
 <!-- tower state -->
 <div class="hint" id="hint"><span class="hint__dot"></span><span id="hintText">Hover a floor to explore</span></div>
-<p class="legal">Concept demo. The Marlowe is fictional — all imagery is rendered live in your browser.</p>
+<p class="legal" id="legal">Concept demo. Images are AI-generated.</p>
 
-<div class="leader" id="leader" aria-hidden="true"></div>
-<div class="tip" id="tip" role="status">
-  <div class="tip__floor"><span class="tip__label">Floor</span><span class="tip__num" id="tipNum">19</span></div>
+<div class="tip" id="tip" role="button" aria-live="polite">
+  <div class="tip__floor"><span class="tip__label" id="tipWord">Floor</span><span class="tip__num" id="tipNum">19</span></div>
   <div class="tip__body">
     <div class="tip__title" id="tipTitle">Residence A</div>
     <div class="tip__meta" id="tipMeta">2 Bed · 2 Bath · 1,450 SF</div>
-    <div class="tip__row">
-      <span class="tip__badge" id="tipBadge">Available · From $1.56M</span>
-      <button class="tip__go" id="tipGo" type="button">Explore</button>
-    </div>
+    <span class="tip__badge" id="tipBadge">Available · From $1.56M</span>
   </div>
+  <span class="tip__go">Explore residence</span>
 </div>
 
 <!-- floorplan state -->
-<div class="hotspots" id="hotspots"></div>
 <aside class="panel" id="panel" aria-label="Residence details">
   <div class="panel__eyebrow" id="panelEyebrow">Floor 19 · Available</div>
   <h1 class="panel__title" id="panelTitle">Residence A</h1>
@@ -60,15 +81,16 @@
     <div><dt>Baths</dt><dd id="statBaths">2</dd></div>
     <div><dt>Sq Ft</dt><dd id="statSqft">1,450</dd></div>
   </dl>
-  <div class="panel__price"><span>From</span><strong id="panelPrice">$1.56M</strong></div>
+  <div class="panel__price"><span id="priceLabel">From</span><strong id="panelPrice">$1.56M</strong></div>
   <p class="panel__copy" id="panelCopy">A bay-facing two-bedroom wrapped in floor-to-ceiling glass, with an open chef’s kitchen, a primary suite with spa bath and a 120 SF balcony over the water.</p>
   <ul class="panel__rooms" id="panelRooms"></ul>
   <button class="btn btn--ghost" id="backTower" type="button">Back to tower</button>
 </aside>
+<div class="drag-hint" id="dragHint" aria-hidden="true"><i></i><span>Drag to explore</span><i></i></div>
 
 <!-- interior state -->
 <div class="bar" id="bar">
-  <button class="btn btn--dark" id="backPlan" type="button">Back to floor plan</button>
+  <button class="btn btn--dark bar__back" id="backPlan" type="button"><span class="bar__back-long">Back to floor plan</span><span class="bar__back-short">← Floor plan</span></button>
   <div class="bar__where">
     <div class="bar__eyebrow" id="barEyebrow">Floor 19 · Residence A</div>
     <div class="bar__title" id="barTitle">Living &amp; Kitchen</div>
@@ -79,20 +101,13 @@
 <div class="fade" id="fade" aria-hidden="true"></div>
 
 <div class="veil" id="veil">
-  <div class="veil__mark">M</div>
-  <div class="veil__name">The Marlowe</div>
+  <div class="veil__mark">G</div>
+  <div class="veil__name">Gois Residence</div>
   <div class="veil__line"><span></span></div>
-  <div class="veil__note" id="veilNote">Raising the skyline</div>
+  <div class="veil__note" id="veilNote">Biscayne Bay · Miami</div>
 </div>
 
-<div class="nogl" id="nogl" hidden>
-  <div class="veil__mark">M</div>
-  <h2>The Marlowe needs WebGL</h2>
-  <p>This tour is drawn in 3D right in your browser, and WebGL doesn’t seem to be available here. Try a recent version of Chrome, Safari, Firefox or Edge, or switch hardware acceleration on.</p>
-  <a class="btn btn--ghost" href="../index.html">← All sites</a>
-</div>
-
-<noscript><div class="nogl"><h2>The Marlowe</h2><p>This interactive tour needs JavaScript.</p><a class="btn btn--ghost" href="../index.html">← All sites</a></div></noscript>
+<noscript><div class="veil"><div class="veil__mark">G</div><div class="veil__name">Gois Residence</div><p class="veil__note">This interactive tour needs JavaScript.</p><a class="btn btn--ghost" href="../index.html">← All sites</a></div></noscript>
 
 <script type="module" src="./js/main.js"></script>
 </body>

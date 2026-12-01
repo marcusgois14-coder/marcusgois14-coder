@@ -51,7 +51,7 @@ function layout() {
       if (run.kind !== 'main') return rng.pick(FILMS);
       const zone = ZONES[zoneAt(s)], list = filmsFor(run.side < 0 ? zone.left : zone.right), n = list.length;
       const z0 = Math.max(zone.s0, -0.5), f = (s - z0) / (zone.s1 - z0);
-      const i = Math.floor(f * n) + (3 - lvl) * 3 + (jitter ? rng.int(-1, 1) : 0);
+      const i = Math.floor(f * n) + (3 - lvl) * 3 + (jitter ? rng.int(-2, 2) : 0);
       return list[((i % n) + n) % n];
     };
 
@@ -82,7 +82,7 @@ function layout() {
           if (n < 1) break;
           let film = filmAt(s, lvl, true);
           for (let i = 0; i < n; i++) {
-            if (i && rng.chance(0.62)) film = filmAt(s + i * pitch, lvl, true);
+            if (i && rng.chance(0.72)) film = filmAt(s + i * pitch, lvl, true);
             push(run, film, front + 0.022 + TW / 2 + rng.range(0, 0.014), shelfY + 0.002, s + TD / 2 + i * pitch,
               spineYaw + rng.range(-0.025, 0.025), 0, [0, 0, 0], false, levelShade * 0.95);
           }

@@ -37,7 +37,8 @@ export function createScroll({ track, stage, showcase, veil, stops, states }) {
     return best.name;
   }
 
-  function finish() { tween = null; if (pending) { const p = pending; pending = null; p.resolve(); } }
+  // also lifts the fog, so a fade interrupted by the user's own scroll never leaves the world hidden
+  function finish() { tween = null; veil.classList.remove('is-on'); if (pending) { const p = pending; pending = null; p.resolve(); } }
   function cancel() { if (tween) finish(); }
   for (const ev of ['wheel', 'touchstart', 'keydown']) window.addEventListener(ev, cancel, { passive: true });
   window.addEventListener('scroll', read, { passive: true });

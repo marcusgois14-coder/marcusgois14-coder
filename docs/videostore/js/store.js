@@ -145,6 +145,16 @@ export function buildStore({ signs, posters, aniso }) {
   wallS(geos.concrete, A.s1, 1, -A.backX - 0.1, -1.42, 0, CFG.ceilY, dim, [0, 0, (A.backX - 1.42) / cs, CFG.ceilY / cs]);
   wallX(geos.concrete, -A.backX - 0.02, 1, A.s0, A.s1, 0, CFG.ceilY, dim, [0, 0, (A.s1 - A.s0) / cs, CFG.ceilY / cs]);
   concreteBox(geos.concrete, -1.42, -0.86, A.s1, A.s1 + A.pillar, CFG.ceilY, ['px', 'pz']);
+  {
+    // the far wall of the cross-aisle faces the walker: framed one-sheets under the shop's sign
+    const ph = 0.72, pw = ph * POSTER_ASPECT, xC = -(A.backX + 1.42) / 2 + 0.04, yC = 1.42, z = -A.s1;
+    [['action', -1], ['comedy', 1]].forEach(([id, k]) => {
+      const x0 = xC + k * 0.29 - pw / 2, f = 0.022;
+      geos.flat.box(x0 - f, yC - ph / 2 - f, z, x0 + pw + f, yC + ph / 2 + f, z + 0.014, { pz: FRAME, px: FRAME, nx: FRAME, py: FRAME, ny: FRAME });
+      wallS(geos.posters, A.s1 - 0.0145, 1, x0, x0 + pw, yC - ph / 2, yC + ph / 2, '#ffffff', posters.bySection[id][k > 0 ? 2 : 1]);
+    });
+    wallS(geos.signs, A.s1 - 0.004, 1, xC - 0.42, xC + 0.42, 2.06, 2.39, '#ffffff', R.brand);
+  }
 
   // ---- back wall with the returns counter ----
   const E = CFG.roomEnd, wall = '#5d7178', wallSide = '#4a5a60';

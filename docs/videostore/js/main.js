@@ -59,12 +59,25 @@ function pickQuality(renderer, coarse) {
   return coarse ? tiers.phone : tiers.desktop;
 }
 
+// Probe for WebGL 2 on a throwaway canvas first, so an unsupported device gets the message, not an error.
+function hasWebGL2() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch (err) {
+    return false;
+  }
+}
+
 async function boot() {
+  const closed = 'Sorry — the store is closed on this device. Late Fee Video needs WebGL 2; try a recent browser with hardware acceleration switched on.';
+  if (!hasWebGL2()) { fail(closed); return; }
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   } catch (err) {
-    fail('Sorry — the store is closed on this device. Late Fee Video needs WebGL 2; try a recent browser with hardware acceleration switched on.');
+    fail(closed);
     return;
   }
   const coarse = isCoarse();
@@ -93,7 +106,7 @@ async function boot() {
   const walk = new Walk(camera);
   const post = new Post(renderer, quality);
   storeUniforms.uOutScale.value = post.outScale;
-  const inspect = new Inspect({ camera, tapes, aniso, panel: $('panel') });
+  const inspect = new Inspect({ renderer, camera, tapes, aniso, panel: $('panel') });
   const hud = new Hud();
   const calm = reducedMotion();
 
@@ -198,7 +211,7 @@ async function boot() {
     if (!calm) gains[6] = 0.86 + 0.14 * Math.sin(t * 37.0) * Math.sin(t * 5.3) * (Math.sin(t * 0.9) > 0.55 ? 1 : 0.15);
 
     const a = inspect.amount;
-    frameState.blur = a; frameState.dim = 1 - 0.7 * a;
+    frameState.blur = a; frameState.dim = 1 - 0.78 * a;
     frameState.tapeScene = inspect.active ? inspect.scene : null;
     renderer.info.reset();
     post.render(scene, camera, frameState);

@@ -9,7 +9,7 @@ export class Hud {
   constructor() {
     this.counter = $('counter'); this.crumbLeft = $('crumbLeft'); this.crumbRight = $('crumbRight');
     this.prev = $('prevSection'); this.next = $('nextSection');
-    this.hint = $('hint'); this.label = $('tapeLabel');
+    this.hint = $('hint'); this.label = $('tapeLabel'); this.osd = document.querySelectorAll('.osd');
     this.labelTitle = this.label.querySelector('b'); this.labelSub = this.label.querySelector('i');
     this.lastSecond = -1; this.lastCrumb = -1; this.labelFilm = -1;
     this.start = performance.now();
@@ -63,9 +63,13 @@ export class Hud {
       this.label.hidden = false;
       this.labelFilm = film;
       this.labelHalf = this.label.offsetWidth / 2 + 8;
+      this.labelH = this.label.offsetHeight;
+      this.osdTL = this.osd[0].getBoundingClientRect(); this.osdTR = this.osd[1].getBoundingClientRect();
     }
     x = Math.min(Math.max(x, this.labelHalf), Math.max(this.labelHalf, width - this.labelHalf));   // keep it on screen
-    y = Math.max(y, 96);
+    // and below the on-screen display when it would run into either corner block
+    const underOsd = x - this.labelHalf < this.osdTL.right || x + this.labelHalf > this.osdTR.left;
+    y = Math.max(y, 96, underOsd ? Math.max(this.osdTL.bottom, this.osdTR.bottom) + 6 + this.labelH : 0);
     this.label.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
   }
 }

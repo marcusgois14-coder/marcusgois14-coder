@@ -217,7 +217,7 @@ const SKIN = ['#f3c9a5', '#e2aa7c', '#c98a5c', '#9c6439', '#6f4428', '#f7dcc4'];
 const HAIR = ['#1b1512', '#3a2416', '#6b3d1c', '#c98a2b', '#ecd98a', '#b23a1e', '#dcdcd8', '#20242e'];
 
 // Poster-style head and shoulders built from flat shapes with one hard shadow.
-// s = head height, base = bottom edge of the shoulders. o: { coat, shirt, lit: 'l'|'r', shades, hat, style }
+// s = head height, base = bottom edge of the shoulders. o: { coat, shirt, lit: 'l'|'r', shades, hat, style, rim }
 export function bust(ctx, cx, base, s, rng, o = {}) {
   const skin = o.skin || rng.pick(SKIN), hair = o.hair || rng.pick(HAIR), coat = o.coat || '#1d1d22';
   const style = o.style ?? rng.int(0, 4), sd = o.lit === 'r' ? -1 : 1;
@@ -271,6 +271,14 @@ export function bust(ctx, cx, base, s, rng, o = {}) {
     ctx.beginPath(); ctx.ellipse(cx, hy - hh * 0.62, hw * 1.75, hh * 0.2, sd * -0.06, 0, 6.283); ctx.fill();
     ctx.beginPath(); ctx.moveTo(cx - hw * 1.02, hy - hh * 0.62); ctx.quadraticCurveTo(cx - hw * 0.95, hy - hh * 1.6, cx - hw * 0.2, hy - hh * 1.42);
     ctx.quadraticCurveTo(cx + hw * 0.2, hy - hh * 1.3, cx + hw * 0.5, hy - hh * 1.5); ctx.quadraticCurveTo(cx + hw * 1.0, hy - hh * 1.4, cx + hw * 1.02, hy - hh * 0.62); ctx.closePath(); ctx.fill();
+  }
+  if (o.rim) {
+    // coloured rim light down the lit edge of the head and shoulder
+    ctx.save(); ctx.strokeStyle = o.rim; ctx.lineWidth = Math.max(1, s * 0.03); ctx.lineCap = 'round';
+    const a0 = sd > 0 ? Math.PI * 0.62 : -Math.PI * 0.38;
+    ctx.beginPath(); ctx.ellipse(cx, hy, hw * 0.985, hh * 0.985, 0, a0, a0 + Math.PI * 0.76); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - sd * s * 0.3, base - s * 0.6); ctx.quadraticCurveTo(cx - sd * s * 0.92, base - s * 0.52, cx - sd * s * 1.0, base); ctx.stroke();
+    ctx.restore();
   }
 }
 

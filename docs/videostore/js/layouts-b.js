@@ -15,12 +15,19 @@ export const LAYOUTS_B = {
       ctx.beginPath(); ctx.moveTo(w / 2, floor); ctx.lineTo(w / 2 + Math.cos(a) * h, floor + Math.sin(a) * h); ctx.lineTo(w / 2 + Math.cos(a + 0.14) * h, floor + Math.sin(a + 0.14) * h); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    const hot = lum(accent) > 0.2 ? accent : bg2, fire = n === 1 || f.section === 'action' || f.section === 'thriller';
+    if (fire) {
+      // the city burning on the horizon behind the stars
+      ctx.fillStyle = rgrad(ctx, w / 2, floor, 0, w * 0.8, [[0, shade(hot, 0.55)], [0.22, hot], [1, 'rgba(0,0,0,0)']]);
+      ctx.fillRect(0, floor - w * 0.8, w, w * 0.8);
+    }
     const spots = n === 1 ? [[0.5, 0.5]] : n === 2 ? [[0.29, 0.36], [0.7, 0.43]] : [[0.2, 0.28], [0.8, 0.28], [0.5, 0.39]];
     spots.forEach(([x, s], i) => bust(ctx, w * x, floor + h * 0.03, w * s, rng, {
-      coat: i % 2 ? shade(bg, -0.6) : ink, lit: x > 0.5 ? 'r' : 'l', shades: f.section === 'action' ? rng.chance(0.6) : undefined,
+      coat: i % 2 ? shade(bg, -0.6) : ink, lit: x > 0.5 ? 'r' : 'l', shades: f.section === 'action' ? rng.chance(0.6) : undefined, rim: hot,
     }));
     ctx.fillStyle = vgrad(ctx, floor - h * 0.1, floor, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,.75)']]); ctx.fillRect(0, floor - h * 0.1, w, h * 0.1);
     skyline(ctx, w, floor + 1, h * 0.05, ink, rng);
+    if (fire) for (const [x, k] of [[0.1, 1], [0.17, 0.8], [0.88, 0.9]]) figure(ctx, w * x, floor + 1, h * 0.032 * k, ink);
     ctx.fillStyle = ink; ctx.fillRect(0, floor, w, h - floor);
     ctx.fillStyle = accent; ctx.fillRect(0, floor, w, h * 0.008);
     drawTitle(ctx, f, w / 2, floor + h * 0.025, w * 0.9, h * 0.19, { fill: legible(ink, title), shadow: lum(accent) > 0.25 && accent !== title ? shade(accent, -0.35) : undefined });
@@ -34,8 +41,8 @@ export const LAYOUTS_B = {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     quad(ctx, [[w * 0.66, 0], [w, 0], [w, h], [w * 0.26, h]], bg2);
     halftone(ctx, w, h * 0.72, ink, 0.13, w * 0.055);
-    bust(ctx, w * 0.29, h * 0.66, w * 0.39, rng, { coat: ink, lit: 'l' });
-    bust(ctx, w * 0.71, h * 0.68, w * 0.43, rng, { coat: lum(accent) < 0.75 ? accent : shade(bg2, -0.5), lit: 'r', shades: rng.chance(0.5) });
+    bust(ctx, w * 0.29, h * 0.66, w * 0.39, rng, { coat: ink, lit: 'l', rim: bg2 });
+    bust(ctx, w * 0.71, h * 0.68, w * 0.43, rng, { coat: lum(accent) < 0.75 ? accent : shade(bg2, -0.5), lit: 'r', shades: rng.chance(0.5), rim: bg });
     stripTitle(ctx, f, w / 2, h * 0.63, w * 0.96, h * 0.25, [[ink, legible(ink, title)], [accent, contrast(accent)]], rng.chance(0.5) ? -0.07 : 0.06);
     small(ctx, f.tagline, w / 2, h * 0.05, h * 0.03, contrast(bg), 'center', w * 0.9);
     small(ctx, `${f.cast[0]}  &  ${f.cast[1]}`, w / 2, h * 0.9, h * 0.028, contrast(bg2), 'center', w * 0.9);

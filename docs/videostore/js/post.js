@@ -58,6 +58,7 @@ void main() {
   vec3 sharp = vec3(a.r, (a.g + b.g) * 0.5, b.b) * uRange;
   vec3 soft = texture2D(tBlur, uv).rgb * uRange;
   vec3 col = mix(sharp, soft, uBlurMix) * uDim + max(soft - 0.8, 0.0) * uBloom * (1.0 - 0.6 * uBlurMix);
+  col = mix(col, vec3(dot(col, vec3(0.3, 0.59, 0.11))), 0.4 * uBlurMix);    // the store drains of colour behind the tape
 
   if (uTapeOn > 0.5) {
     vec4 t = texture2D(tTape, uv);

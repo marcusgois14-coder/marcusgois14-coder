@@ -39,6 +39,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: #050506;
+  touch-action: none;     /* no pan, pinch or double-tap zoom from the HUD buttons either; taps still click */
 }
 
 #view {
@@ -78,7 +79,7 @@ body {
 .tri { width: .5em; height: .5em; fill: currentColor; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .5)); flex: none; }
 .osd-play .tri { width: .56em; height: .56em; }
 
-.crumb { font-size: .68em; color: #a9a9a2; gap: .55em; }
+.crumb { font-size: .68em; color: #a9a9a2; gap: .55em; text-shadow: 0 0 2px rgba(0, 0, 0, .9), var(--glow), var(--fringe); }   /* dark edge: stays legible over a bright band or light */
 .crumb .facing { color: #fff; }
 .crumb #crumbRight { margin-left: .5em; }
 .crumb-btn {
@@ -104,16 +105,23 @@ body {
 }
 .tape-label[hidden] { display: none; }
 .tape-label b { font-weight: 400; font-size: .92em; color: #fff; -webkit-text-stroke: .5px #fff; }
-.tape-label i { font-style: normal; font-size: .56em; color: var(--osd-dim); letter-spacing: .08em; }
-.tape-label em { display: none; font-style: normal; font-size: .5em; letter-spacing: .1em; margin-top: .35em; padding: .15em .5em; color: #111; background: var(--osd); text-shadow: none; }
-@media (pointer: coarse) { .tape-label em { display: block; } }
+.tape-label i { font-style: normal; font-size: max(.56em, 12px); color: var(--osd-dim); letter-spacing: .08em; }
+.tape-label em { display: none; font-style: normal; font-size: max(.5em, 12px); letter-spacing: .1em; margin-top: .35em; padding: .15em .5em; color: #111; background: var(--osd); text-shadow: none; }
 
 .hub {
   position: absolute; left: calc(var(--pad) * 1.5 + var(--sal)); bottom: calc(var(--pad) + var(--sab));
-  font-size: .62em; color: var(--osd-dim); text-decoration: none; opacity: .55; text-transform: none;
+  font-size: max(.62em, 12px); color: var(--osd-dim); text-decoration: none; opacity: .8; text-transform: none;
+  text-shadow: 0 0 2px #000, 0 0 6px rgba(0, 0, 0, .9);
   padding: .4em 0; transition: opacity .2s;
 }
 .hub:hover, .hub:focus-visible { opacity: 1; color: #fff; outline: none; }
+
+@media (pointer: coarse) {
+  .tape-label em { display: block; }
+  /* finger-sized targets; the negative margins keep the glyphs where they were */
+  .crumb-btn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; margin: calc((.5em - 44px) / 2) calc((.5em - 44px) / 2); }
+  .hub { display: flex; align-items: center; min-height: 44px; padding: 0 1em 0 0; bottom: calc(var(--pad) * .5 + var(--sab)); }
+}
 
 /* ---------- tape info panel ---------- */
 .panel {
@@ -125,7 +133,7 @@ body {
 .panel[hidden] { display: none; }
 .panel.on { opacity: 1; }
 .panel.on .panel-back { pointer-events: auto; }
-.panel-code, .panel-rented { font-size: .5em; letter-spacing: .1em; color: var(--osd-dim); }
+.panel-code, .panel-rented { font-size: max(.5em, 12px); letter-spacing: .1em; color: var(--osd-dim); }
 .panel-title { font: inherit; font-size: 1em; margin: .55em 0 .6em; letter-spacing: .04em; color: #fff; line-height: 1.02; -webkit-text-stroke: .4px #fff; }
 .panel-rule { margin: .7em 0 .55em; border-top: 1px dashed rgba(255, 255, 255, .6); filter: drop-shadow(0 0 2px rgba(255, 255, 255, .5)); }
 .panel-rows { margin: 0; display: grid; grid-template-columns: 4.6em 1fr; gap: .42em 0; font-size: .56em; letter-spacing: .06em; }
@@ -169,7 +177,7 @@ body {
 
 /* ---------- phone / portrait ---------- */
 @media (max-width: 720px), (orientation: portrait) {
-  [data-state="inspect"] .hub { opacity: 0; pointer-events: none; }
+  [data-state="inspect"] #hub { opacity: 0; pointer-events: none; }    /* must beat "#hud a" or it covers PUT BACK */
   :root { --osd-size: clamp(20px, 5.6vw, 30px); --pad: clamp(12px, 3.6vw, 28px); }
   .osd-tl { left: calc(var(--pad) + var(--sal)); }
   .osd-tr { right: calc(var(--pad) + var(--sar)); }
@@ -184,13 +192,18 @@ body {
   .panel-rows { gap: .34em 0; }
   .panel-rule { margin: .55em 0 .5em; }
   .panel-tag { margin-top: .8em; }
-  .panel-code, .panel-rented { font-size: .6em; }
+  .panel-code, .panel-rented { font-size: max(.6em, 12px); }
   .panel-back { font-size: .72em; margin-top: .9em; padding: .7em 1.1em; min-height: 44px; }
 }
 
 @media (max-height: 480px) and (orientation: landscape) {
   :root { --osd-size: clamp(16px, 4.2vh, 24px); }
-  .panel { transform: translateY(-50%); }
+  .panel { transform: translateY(-50%); left: 59%; width: min(37%, 26em); }
+  .panel-code, .panel-rented { font-size: max(.62em, 12px); }
+  .panel-rows, .panel-tag, .panel-back { font-size: .72em; }
+  .panel-rows { gap: .3em 0; }
+  .panel-tag { margin-top: .7em; }
+  .panel-back { margin-top: .8em; padding: .6em 1em; min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
